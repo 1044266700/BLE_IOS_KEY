@@ -148,6 +148,18 @@ struct ContentView: View {
                         .cornerRadius(12)
                 }
                 .disabled(!bluetooth.isAuthenticated || bluetooth.isCalibrationBusy || bluetooth.isWaitingForProximity)
+                    // 闭锁按钮
+                Button(action: {
+                    bluetooth.lock()
+                }) {
+                    Text("一键闭锁")
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy ? Color.red : Color.gray)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                }
+                .disabled(!bluetooth.isAuthenticated || bluetooth.isCalibrationBusy)
             }
 
             HStack(spacing: 24) {
