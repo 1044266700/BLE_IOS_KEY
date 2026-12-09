@@ -3,97 +3,263 @@ import SwiftUI
 struct ContentView: View {
     @StateObject private var bluetooth = BluetoothManager()
     @State private var showingDiagnostics = false
-    
+
+    private let pageBackground = Color(red: 0.955, green: 0.961, blue: 0.969)
+    private let primaryText = Color(red: 0.10, green: 0.12, blue: 0.15)
+    private let accentBlue = Color(red: 0.16, green: 0.39, blue: 0.67)
+
     var body: some View {
-        VStack(spacing: 30) {
-            
-            // 标题
-            Text("AstraKey")
-                .font(.largeTitle)
-                .fontWeight(.bold)
-            
-            // 状态卡片
-            VStack(spacing: 12) {
-                HStack {
+        ZStack {
+            pageBackground.ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 18) {
+                    header
+                    vehicleCard
+                    controlSection
+                    connectionCard
+                    utilitySection
+                    footer
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+            }
+        }
+        .sheet(isPresented: $showingDiagnostics) {
+            TimingDiagnosticsView(bluetooth: bluetooth)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("我的车辆")
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundColor(primaryText)
+                HStack(spacing: 5) {
                     Circle()
-                        .fill(bluetooth.isConnected ? Color.green : Color.gray)
-                        .frame(width: 12, height: 12)
-                    Text(bluetooth.isConnected ? "已连接" : "未连接")
-                }
-                
-                Text(bluetooth.statusText)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-
-                Text(bluetooth.autoConnectEnabled ? "后台自动连接：开启" : "后台自动连接：已暂停")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-
-                Text(bluetooth.backgroundBluetoothEnabled ? "蓝牙后台模式：已启用" : "蓝牙后台模式：未启用")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                
-                HStack {
-                    Label("模块信号强度", systemImage: "antenna.radiowaves.left.and.right")
-                    Spacer()
-                    if let rssi = bluetooth.filteredRSSI {
-                        Text("\(rssi) dBm")
-                        .fontWeight(.semibold)
-                        .monospacedDigit()
-                    } else {
-                        Text("--")
-                            .foregroundColor(.secondary)
-                    }
-                }
-                .padding(.top, 4)
-                
-                if let batteryLevel = bluetooth.batteryLevel {
-                    VStack(spacing: 6) {
-                        HStack{
-                            Label("电池电量", systemImage: "battery.100")
-                            Spacer()
-                            Text("\(batteryLevel)%")
-                                .fontWeight(.semibold)
-                        }
-                        ProgressView(value: Double(batteryLevel), total: 100)
-                            .tint(.green)
-                    }
-                    .padding(.top, 4)
-                }
-                
-                if bluetooth.isAuthenticated {
-                    Text("认证完成")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.green)
-                        .padding(.top, 8)
-                }
-                if bluetooth.isCalibrating {
-                    Label("正在标定，请保持手机在 1 米处静止 3 秒", systemImage: "ruler")
-                        .font(.subheadline)
-                        .foregroundColor(.orange)
-                        .multilineTextAlignment(.center)
-                } else if bluetooth.isCalibrationBusy {
-                    Label("正在等待标定保存结果", systemImage: "hourglass")
-                        .font(.subheadline)
-                        .foregroundColor(.orange)
-                } else if let result = bluetooth.calibrationResultText {
-                    Label(result, systemImage: bluetooth.calibrationSucceeded ?
-                        "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .font(.subheadline)
-                        .foregroundColor(bluetooth.calibrationSucceeded ? .green : .red)
-                        .multilineTextAlignment(.center)
+                        .fill(bluetooth.isAuthenticated ? Color.green : Color.gray)
+                        .frame(width: 6, height: 6)
+                    Text(bluetooth.isAuthenticated ? "车辆状态已同步" : "等待车辆状态同步")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
             }
-            .padding()
-            .frame(maxWidth: .infinity)
-            .background(Color(.systemGray6))
-            .cornerRadius(16)
-            
-            // 按钮区域
-            VStack(spacing: 16) {
+
+            Spacer()
+
+            Button {
+                showingDiagnostics = true
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(primaryText)
+                    .frame(width: 42, height: 42)
+                    .background(Color.white)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+            }
+            .accessibilityLabel("连接诊断")
+        }
+    }
+
+    private var vehicleCard: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("AstraKey")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundColor(primaryText)
+                    Text("智能蓝牙车辆钥匙")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
+                Spacer()
+
+                Label(
+                    bluetooth.isConnected ? "已连接" : "未连接",
+                    systemName: bluetooth.isConnected ? "bluetooth" : "antenna.radiowaves.left.and.right.slash"
+                )
+                .font(.caption.weight(.medium))
+                .foregroundColor(bluetooth.isConnected ? accentBlue : .secondary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(bluetooth.isConnected ? accentBlue.opacity(0.09) : Color(.systemGray6))
+                .clipShape(Capsule())
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 19)
+            .padding(.bottom, 5)
+
+            VehicleHeroView(
+                isConnected: bluetooth.isConnected,
+                isUnlocked: bluetooth.isAuthenticated && bluetooth.isUnlocked
+            )
+            .padding(.horizontal, 8)
+
+            HStack(spacing: 0) {
+                VehicleStateItem(
+                    systemImage: bluetooth.isUnlocked ? "lock.open" : "lock",
+                    title: "车门状态",
+                    value: bluetooth.isAuthenticated ? (bluetooth.isUnlocked ? "已解锁" : "已闭锁") : "--",
+                    tint: bluetooth.isUnlocked ? .green : primaryText
+                )
+
+                stateDivider
+
+                VehicleStateItem(
+                    systemImage: bluetooth.isNearStable ? "location.fill" : "location",
+                    title: "近场检测",
+                    value: bluetooth.isNearStable ? "信号稳定" : "等待稳定",
+                    tint: bluetooth.isNearStable ? accentBlue : .secondary
+                )
+
+                stateDivider
+
+                VehicleStateItem(
+                    systemImage: "battery.100",
+                    title: "钥匙电量",
+                    value: bluetooth.batteryLevel.map { "\($0)%" } ?? "--",
+                    tint: primaryText
+                )
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 5)
+            .padding(.bottom, 18)
+        }
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .shadow(color: .black.opacity(0.06), radius: 18, y: 8)
+    }
+
+    private var stateDivider: some View {
+        Rectangle()
+            .fill(Color(.systemGray5))
+            .frame(width: 1, height: 33)
+    }
+
+    private var controlSection: some View {
+        let unlockEnabled = bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy &&
+                            !bluetooth.isWaitingForProximity
+        let lockEnabled = bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy
+
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("车辆控制", subtitle: "安全认证后执行，解锁可重复操作")
+
+            HStack(spacing: 12) {
+                Button(action: {
+                    bluetooth.unlock()
+                }) {
+                    VStack(spacing: 9) {
+                        if bluetooth.isWaitingForProximity {
+                            ProgressView()
+                                .frame(height: 25)
+                        } else {
+                            Image(systemName: "lock.open")
+                                .font(.system(size: 24, weight: .light))
+                                .frame(height: 25)
+                        }
+                        Text(bluetooth.isWaitingForProximity ? "确认距离" : "解锁车辆")
+                            .font(.subheadline.weight(.medium))
+                    }
+                }
+                .buttonStyle(VehicleControlButtonStyle(
+                    tint: .green,
+                    isActive: bluetooth.isUnlocked,
+                    isEnabled: unlockEnabled
+                ))
+                .disabled(!unlockEnabled)
+
+                Button(action: {
+                    bluetooth.lock()
+                }) {
+                    VStack(spacing: 9) {
+                        Image(systemName: "lock")
+                            .font(.system(size: 24, weight: .light))
+                            .frame(height: 25)
+                        Text("闭锁车辆")
+                            .font(.subheadline.weight(.medium))
+                    }
+                }
+                .buttonStyle(VehicleControlButtonStyle(
+                    tint: primaryText,
+                    isActive: bluetooth.isAuthenticated && !bluetooth.isUnlocked,
+                    isEnabled: lockEnabled
+                ))
+                .disabled(!lockEnabled)
+            }
+        }
+    }
+
+    private var connectionCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: bluetooth.isAuthenticated ? "checkmark.shield" : "shield")
+                    .font(.system(size: 19))
+                    .foregroundColor(bluetooth.isAuthenticated ? .green : accentBlue)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(bluetooth.isAuthenticated ? "安全连接已建立" : "车辆连接状态")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(primaryText)
+                    Text(bluetooth.statusText)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.bottom, 15)
+
+            Divider()
+
+            HStack {
+                Label("实时信号", systemImage: "antenna.radiowaves.left.and.right")
+                Spacer()
+                Text(bluetooth.filteredRSSI.map { "\($0) dBm" } ?? "--")
+                    .foregroundColor(.secondary)
+            }
+            .font(.caption)
+            .padding(.vertical, 13)
+
+            if bluetooth.isCalibrating {
+                calibrationNotice(
+                    "正在标定，请保持手机在 1 米处静止 3 秒",
+                    systemImage: "ruler",
+                    tint: .orange
+                )
+            } else if bluetooth.isCalibrationBusy {
+                calibrationNotice("正在等待标定保存结果", systemImage: "hourglass", tint: .orange)
+            } else if let result = bluetooth.calibrationResultText {
+                calibrationNotice(
+                    result,
+                    systemImage: bluetooth.calibrationSucceeded ?
+                        "checkmark.circle" : "exclamationmark.triangle",
+                    tint: bluetooth.calibrationSucceeded ? .green : .red
+                )
+            }
+        }
+        .padding(17)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.035), radius: 12, y: 5)
+    }
+
+    private func calibrationNotice(_ text: String, systemImage: String, tint: Color) -> some View {
+        Label(text, systemImage: systemImage)
+            .font(.caption)
+            .foregroundColor(tint)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
+    }
+
+    private var utilitySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("连接与标定", subtitle: bluetooth.autoConnectEnabled ? "后台自动连接已开启" : "后台自动连接已暂停")
+
+            HStack(spacing: 12) {
                 Button(action: {
                     if bluetooth.isConnected || bluetooth.autoConnectEnabled {
                         bluetooth.disconnect()
@@ -101,105 +267,254 @@ struct ContentView: View {
                         bluetooth.startScan()
                     }
                 }) {
-                    Text(bluetooth.isConnected ? "断开并暂停自动连接" : 
-                            (bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接"))
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(bluetooth.autoConnectEnabled ? Color.red : Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                    Label(
+                        bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接",
+                        systemImage: bluetooth.autoConnectEnabled ? "pause" : "play"
+                    )
+                    .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(UtilityButtonStyle(tint: bluetooth.autoConnectEnabled ? .red : accentBlue))
 
-                // 一米标定按钮
                 Button(action: {
                     bluetooth.calibrateAtOneMeter()
                 }) {
-                    HStack{
+                    HStack(spacing: 7) {
                         if bluetooth.isCalibrationBusy {
                             ProgressView()
-                                .tint(.white)
+                        } else {
+                            Image(systemName: "ruler")
                         }
-                        Text(bluetooth.isCalibrating ? "正在标定..." :
-                             (bluetooth.isCalibrationBusy ? "等待保存结果..." : "一米标定"))
+                        Text(bluetooth.isCalibrating ? "正在标定" :
+                                (bluetooth.isCalibrationBusy ? "等待保存" : "一米标定"))
                     }
                     .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy ? Color.orange : Color.gray)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
                 }
+                .buttonStyle(UtilityButtonStyle(tint: accentBlue))
                 .disabled(!bluetooth.isAuthenticated || bluetooth.isCalibrationBusy)
-                
-                // 一键解锁按钮
-                Button(action: {
-                    bluetooth.unlock()
-                }) {
-                    HStack{
-                        if bluetooth.isWaitingForProximity {
-                            ProgressView()
-                                .tint(.white)
-                        }
-                        Text(bluetooth.isWaitingForProximity ? "正在确认距离..." : "一键解锁")
-                    }
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy ? Color.green : Color.gray)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
-                }
-                .disabled(!bluetooth.isAuthenticated || bluetooth.isCalibrationBusy || bluetooth.isWaitingForProximity)
-                    // 闭锁按钮
-                Button(action: {
-                    bluetooth.lock()
-                }) {
-                    Text("一键闭锁")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(bluetooth.isAuthenticated && !bluetooth.isCalibrationBusy ? Color.red : Color.gray)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
-                }
-                .disabled(!bluetooth.isAuthenticated || bluetooth.isCalibrationBusy)
+            }
+        }
+    }
+
+    private func sectionTitle(_ title: String, subtitle: String) -> some View {
+        HStack(alignment: .bottom) {
+            Text(title)
+                .font(.headline)
+                .foregroundColor(primaryText)
+            Spacer()
+            Text(subtitle)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.trailing)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 22) {
+            Button {
+                showingDiagnostics = true
+            } label: {
+                Label("连接诊断", systemImage: "timer")
             }
 
-            HStack(spacing: 24) {
+            if bluetooth.autoConnectEnabled && !bluetooth.isConnected {
                 Button {
-                    showingDiagnostics = true
+                    bluetooth.rescan()
                 } label: {
-                    Label("连接诊断", systemImage: "timer")
-                    .font(.subheadline)
+                    Label("重新扫描", systemImage: "arrow.clockwise")
                 }
-                if bluetooth.autoConnectEnabled && !bluetooth.isConnected {
-                    Button {
-                        bluetooth.rescan()
-                    } label: {
-                        Label("重新扫描", systemImage: "arrow.clockwise")
-                        .font(.subheadline)
+            }
+        }
+        .font(.caption.weight(.medium))
+        .foregroundColor(accentBlue)
+        .padding(.top, 1)
+    }
+}
+
+private struct VehicleStateItem: View {
+    let systemImage: String
+    let title: String
+    let value: String
+    let tint: Color
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Label(title, systemImage: systemImage)
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct VehicleHeroView: View {
+    let isConnected: Bool
+    let isUnlocked: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var signalAnimating = false
+    @StateObject private var doors = VehicleDoorController()
+
+    private var statusColor: Color {
+        isUnlocked ? .green : Color(red: 0.20, green: 0.43, blue: 0.68)
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ZStack {
+                LinearGradient(
+                    colors: [Color(red: 0.94, green: 0.95, blue: 0.97), Color.white],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
+                if isConnected {
+                    ForEach(0..<3, id: \.self) { index in
+                        Ellipse()
+                            .stroke(statusColor.opacity(0.13), lineWidth: 1)
+                            .frame(
+                                width: 190 + CGFloat(index) * 55,
+                                height: 90 + CGFloat(index) * 25
+                            )
+                            .scaleEffect(signalAnimating ? 1.06 : 0.94)
+                            .opacity(signalAnimating ? 0.18 : 0.7)
+                            .animation(
+                                reduceMotion ? nil : .easeInOut(duration: 2.4)
+                                    .repeatForever(autoreverses: true)
+                                    .delay(Double(index) * 0.2),
+                                value: signalAnimating
+                            )
+                    }
+                    .offset(y: 35)
+                }
+
+                VehicleSceneView(controller: doors)
+
+                if let errorMessage = doors.errorMessage {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundColor(.red)
+                        .multilineTextAlignment(.center)
+                        .padding()
+                } else if !doors.isLoaded {
+                    ProgressView("正在加载 3D 车辆")
+                }
+            }
+            .frame(height: 218)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.65), lineWidth: 1)
+            )
+
+            VStack(spacing: 9) {
+                HStack {
+                    Text("车门演示")
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button(doors.openDoors.count == CarDoor.allCases.count ? "四门关闭" : "四门打开") {
+                        doors.setAll(
+                            open: doors.openDoors.count != CarDoor.allCases.count,
+                            animated: !reduceMotion
+                        )
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundColor(Color(red: 0.16, green: 0.39, blue: 0.67))
+                    .disabled(!doors.isLoaded)
+                }
+
+                HStack(spacing: 8) {
+                    ForEach(CarDoor.allCases) { door in
+                        let isOpen = doors.openDoors.contains(door)
+                        Button {
+                            doors.toggle(door, animated: !reduceMotion)
+                        } label: {
+                            Text(door.title)
+                                .font(.caption.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .foregroundColor(isOpen ? .white : Color(red: 0.10, green: 0.12, blue: 0.15))
+                                .background(isOpen ? Color(red: 0.16, green: 0.39, blue: 0.67) : Color(.systemGray6))
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                        .disabled(!doors.isLoaded)
+                        .accessibilityLabel("\(door.title)车门")
+                        .accessibilityValue(isOpen ? "已打开" : "已关闭")
                     }
                 }
             }
-            
-            Spacer()
-            
-            Text("仅支持 iOS 16+")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            .padding(.horizontal, 12)
         }
-        .padding(24)
-        .sheet(isPresented: $showingDiagnostics) {
-            TimingDiagnosticsView(bluetooth: bluetooth)
+        .onAppear {
+            signalAnimating = isConnected
+            doors.setAll(open: isUnlocked, animated: false)
+        }
+        .onChange(of: isConnected) { connected in
+            signalAnimating = connected
+        }
+        .onChange(of: isUnlocked) { unlocked in
+            doors.setAll(open: unlocked, animated: !reduceMotion)
+        }
+        .onChange(of: doors.isLoaded) { loaded in
+            if loaded {
+                doors.setAll(open: isUnlocked, animated: false)
+            }
         }
     }
 }
+
+private struct VehicleControlButtonStyle: ButtonStyle {
+    let tint: Color
+    let isActive: Bool
+    let isEnabled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundColor(isEnabled ? tint : Color(.systemGray3))
+            .frame(maxWidth: .infinity, minHeight: 88)
+            .background(isEnabled && isActive ? tint.opacity(0.08) : Color.white)
+            .overlay(
+                RoundedRectangle(cornerRadius: 19, style: .continuous)
+                    .stroke(isEnabled && isActive ? tint.opacity(0.28) : Color(.systemGray5), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 19, style: .continuous))
+            .shadow(color: .black.opacity(0.035), radius: 10, y: 4)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(isEnabled ? 1 : 0.7)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+private struct UtilityButtonStyle: ButtonStyle {
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.weight(.semibold))
+            .foregroundColor(tint)
+            .frame(maxWidth: .infinity, minHeight: 45)
+            .background(tint.opacity(configuration.isPressed ? 0.13 : 0.07))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 private struct TimingDiagnosticsView: View {
     @ObservedObject var bluetooth: BluetoothManager
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View{
-        NavigationStack{
+    var body: some View {
+        NavigationStack {
             Group {
                 if bluetooth.timingLogs.isEmpty {
-                    VStack(spacing: 12){
+                    VStack(spacing: 12) {
                         Image(systemName: "timer")
                             .font(.largeTitle)
                             .foregroundColor(.secondary)
@@ -211,7 +526,7 @@ private struct TimingDiagnosticsView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(bluetooth.timingLogs.indices, id: \.self) {index in
+                    List(bluetooth.timingLogs.indices, id: \.self) { index in
                         Text(bluetooth.timingLogs[index])
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
@@ -236,7 +551,4 @@ private struct TimingDiagnosticsView: View {
             }
         }
     }
-}
-#Preview {
-    ContentView()
 }
