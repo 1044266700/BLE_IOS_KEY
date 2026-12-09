@@ -80,7 +80,7 @@ struct ContentView: View {
 
                 Label(
                     bluetooth.isConnected ? "已连接" : "未连接",
-                    systemName: bluetooth.isConnected ? "bluetooth" : "antenna.radiowaves.left.and.right.slash"
+                    systemImage: bluetooth.isConnected ? "bluetooth" : "antenna.radiowaves.left.and.right.slash"
                 )
                 .font(.caption.weight(.medium))
                 .foregroundColor(bluetooth.isConnected ? accentBlue : .secondary)
