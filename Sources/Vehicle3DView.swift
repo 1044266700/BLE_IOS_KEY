@@ -169,10 +169,12 @@ struct VehicleSceneView: UIViewRepresentable {
         sceneView.environment.background = .color(.clear)
         sceneView.environment.lighting.intensityExponent = 1.2
 
-        let camera = Entity()
+        let camera = PerspectiveCamera()
         let cameraPosition = SIMD3<Float>(3.5, 2.2, 4.0)
         camera.look(at: [0, 0.62, 0], from: cameraPosition, relativeTo: nil)
-        sceneView.cameraTransform = camera.transform
+        let cameraAnchor = AnchorEntity(world: .zero)
+        cameraAnchor.addChild(camera)
+        sceneView.scene.addAnchor(cameraAnchor)
 
         controller.attach(to: sceneView)
         return sceneView
