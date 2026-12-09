@@ -6,26 +6,26 @@ import Security
 import UIKit
 
 class BluetoothManager: NSObject, ObservableObject {
-    
+
     // MARK: - 公开状态
     @Published var statusText: String = "未连接"
     @Published var isConnected: Bool = false
     @Published var isAuthenticated: Bool = false
     @Published var isScanning: Bool = false
-    @Published private(set) var  autoConnectEnabled: Bool = true
-    @Published private(set) var  backgroundBluetoothEnabled: Bool = false
-    @Published private(set) var  timingLogs: [String] = []
+    @Published private(set) var autoConnectEnabled: Bool = true
+    @Published private(set) var backgroundBluetoothEnabled: Bool = false
+    @Published private(set) var timingLogs: [String] = []
     @Published var filteredRSSI: Int?
     @Published var batteryLevel: Int?
     @Published var isUnlocked: Bool = false
     @Published var isNearStable: Bool = false
     @Published var isCalibrating: Bool = false
-    @Published private(set) var  isCalibrationBusy: Bool = false
-    @Published private(set) var  calibrationResultText: String?
-    @Published private(set) var  calibrationSucceeded: Bool = false
+    @Published private(set) var isCalibrationBusy: Bool = false
+    @Published private(set) var calibrationResultText: String?
+    @Published private(set) var calibrationSucceeded: Bool = false
     @Published private(set) var isWaitingForProximity: Bool = false
-    
-    private enum AuthenticationState{
+
+    private enum AuthenticationState {
         case idle
         case waitingForResponseNotification
         case waitingForChallengeWrite
@@ -34,7 +34,7 @@ class BluetoothManager: NSObject, ObservableObject {
         case waitingForAuthenticationStatus
         case authenticated
     }
-    
+
     private enum SetupStage {
         case idle
         case discoveringServices
@@ -42,8 +42,8 @@ class BluetoothManager: NSObject, ObservableObject {
         case authenticating
         case ready
     }
-    
-    private enum KeyCommand: UInt8{
+
+    private enum KeyCommand: UInt8 {
         case unlock = 0xA1
         case lock = 0xA2
         case calibrateOneMeter = 0xB1
@@ -77,34 +77,34 @@ class BluetoothManager: NSObject, ObservableObject {
         let code: CommandResultCode?
         let rawCode: UInt8
         let status: UInt8
-    }  
-    
+    }
+
     // MARK: - 私有属性
     private var centralManager: CBCentralManager!
     private var connectedPeripheral: CBPeripheral?
-    
-    private var challengeCharacteristic: CBCharacteristic?   
-    private var responseCharacteristic: CBCharacteristic?    
-    private var commandCharacteristic: CBCharacteristic?   
-    private var rssiCharacteristic: CBCharacteristic?    
-    private var statusCharacteristic: CBCharacteristic?    
-    private var batteryCharacteristic: CBCharacteristic?    
+
+    private var challengeCharacteristic: CBCharacteristic?
+    private var responseCharacteristic: CBCharacteristic?
+    private var commandCharacteristic: CBCharacteristic?
+    private var rssiCharacteristic: CBCharacteristic?
+    private var statusCharacteristic: CBCharacteristic?
+    private var batteryCharacteristic: CBCharacteristic?
 
     private let deviceName = "BLE_KEY"
     private let centralRestoreIdentifier = "com.example.MyFirstiOSApp.BLEKeyCentral"
-    
-    private let serviceUUID         = CBUUID(string: "00000001-12BC-4A5E-9C01-23456789ABCD")
-    private let challengeUUID       = CBUUID(string: "00000002-12BC-4A5E-9C01-23456789ABCD")
-    private let responseUUID        = CBUUID(string: "00000003-12BC-4A5E-9C01-23456789ABCD")
-    private let commandUUID         = CBUUID(string: "00000004-12BC-4A5E-9C01-23456789ABCD")
-    private let rssiUUID            = CBUUID(string: "00000005-12BC-4A5E-9C01-23456789ABCD")
-    private let statusUUID          = CBUUID(string: "00000006-12BC-4A5E-9C01-23456789ABCD")
+
+    private let serviceUUID        = CBUUID(string: "00000001-12BC-4A5E-9C01-23456789ABCD")
+    private let challengeUUID      = CBUUID(string: "00000002-12BC-4A5E-9C01-23456789ABCD")
+    private let responseUUID       = CBUUID(string: "00000003-12BC-4A5E-9C01-23456789ABCD")
+    private let commandUUID        = CBUUID(string: "00000004-12BC-4A5E-9C01-23456789ABCD")
+    private let rssiUUID           = CBUUID(string: "00000005-12BC-4A5E-9C01-23456789ABCD")
+    private let statusUUID         = CBUUID(string: "00000006-12BC-4A5E-9C01-23456789ABCD")
     private let commandResultMessageType: UInt8 = 0x01
     private let commandResultLength = 8
-    private let batteryServiceUUID  = CBUUID(string: "180F")
-    private let batteryLevelUUID    = CBUUID(string: "2A19")
+    private let batteryServiceUUID = CBUUID(string: "180F")
+    private let batteryLevelUUID   = CBUUID(string: "2A19")
     // =====================================================
-    
+
     //蓝牙设备号唯一
     private let aesKey: [UInt8] = [
         0x2B, 0x7E, 0x15, 0x16, 0x28, 0xAE, 0xD2, 0xA6,
@@ -125,21 +125,21 @@ class BluetoothManager: NSObject, ObservableObject {
     private var pendingCommandWriteConfirmed = false
     private var pendingCommandResult: CommandResult?
     private var activeCalibrationSequence: UInt32?
-    
+
     private let pairedPeripheralIdentifierKey = "AstraKey.pairedPeripheralIdentifier"
     private var pairedPeripheralIdentifier: UUID? {
         get {
-            guard let value = UserDefaults.standard.string(forKey:pairedPeripheralIdentifierKey) else {
+            guard let value = UserDefaults.standard.string(forKey: pairedPeripheralIdentifierKey) else {
                 return nil
             }
             return UUID(uuidString: value)
         }
         set {
-            UserDefaults.standard.set(newValue?.uuidString, forKey:pairedPeripheralIdentifierKey) 
+            UserDefaults.standard.set(newValue?.uuidString, forKey: pairedPeripheralIdentifierKey)
         }
     }
     private var connectionFlowStartedAt = CFAbsoluteTimeGetCurrent()
-    
+
     private var connectionTimeout: DispatchWorkItem?
     private var quickReconnectAttempted = false
     private var phaseTimeout: DispatchWorkItem?
@@ -150,21 +150,21 @@ class BluetoothManager: NSObject, ObservableObject {
     private var optionalUpdatesStarted = false
 
     private var ignoredPeripheralIdentifiers = Set<UUID>()
-    
+
     // 断开后的自动重连与失败退避。
     private var reconnectWorkItem: DispatchWorkItem?
     private var consecutiveConnectionFailures = 0
-    
+
     // willRestoreState 早于 poweredOn，先保存外设，等蓝牙可用后再处理。
     private var restoredPeripheral: CBPeripheral?
-    
+
     // 认证后模块仍需积累 RSSI 样本，解锁先等待近区稳定，超时后照常发送。
     private let unlockProximityWaitTimeout: TimeInterval = 1.5
     private var pendingUnlockWorkItem: DispatchWorkItem?
-    
+
     override init() {
         super.init()
-        
+
         var options: [String: Any] = [:]
         let backgroundModes = Bundle.main.object(
             forInfoDictionaryKey: "UIBackgroundModes"
@@ -177,14 +177,15 @@ class BluetoothManager: NSObject, ObservableObject {
             // 未声明后台模式时启用状态恢复会让 CoreBluetooth 在启动时异常终止。
             print("[BLE_KEY] 安装包未声明 bluetooth-central，已禁用 Central 状态恢复")
         }
-        
+
         centralManager = CBCentralManager(
-            delegate: self, 
+            delegate: self,
             queue: nil,
             options: options.isEmpty ? nil : options
         )
+
     }
-    
+
     // MARK: - 对外方法
     func startScan(allowDirectReconnect: Bool = true) {
         autoConnectEnabled = true
@@ -193,26 +194,25 @@ class BluetoothManager: NSObject, ObservableObject {
             return
         }
         if let peripheral = connectedPeripheral,
-            peripheral.state == .connected || peripheral.state == .connecting{
-                statusText = peripheral.state == .connected ? "设备已连接" : "正在连接设备..."
-                return
-            }
+           peripheral.state == .connected || peripheral.state == .connecting {
+            statusText = peripheral.state == .connected ? "设备已连接" : "正在连接设备..."
+            return
+        }
         centralManager.stopScan()
         clearConnectionState()
         resetConnectionTiming()
         restoredPeripheral = nil
-        
-        //指定服务 UUID 的扫描支持前后台，避免 UUID 挂起直连阻塞进入范围后的连接。
+
+        // 指定服务 UUID 的扫描支持前后台，避免 UUID 挂起直连阻塞进入范围后的连接。
         appendTimingLog("连接路径：服务 UUID 扫描｜0 ms")
         if allowDirectReconnect && reuseSystemConnectedPeripheral() {
             return
         }
-        
+
         isScanning = true
         statusText = "正在自动搜索 BLE_KEY..."
         debugLog("按车钥匙服务 UUID 启动扫描，允许后台自动连接")
 
-        
         // iOS 后台扫描必须指定服务 UUID，不能使用 withServices: nil。
         centralManager.scanForPeripherals(
             withServices: [serviceUUID],
@@ -220,24 +220,25 @@ class BluetoothManager: NSObject, ObservableObject {
         )
     }
 
-private func reuseSystemConnectedPeripheral() -> Bool {
-    guard let identifier = pairedPeripheralIdentifier,
-          let peripheral = centralManager.retrieveConnectedPeripherals(
-          withServices: [serviceUUID]
-          ).first(where: {$0.identifier == identifier}),
-          peripheral.state == .connected else { return false }
-    debugLog("复用系统已连接的固定模块：\(identifier.uuidString)")
-    connectedPeripheral = peripheral
-    peripheral.delegate = self
-    isScanning = false
-    beginServiceDiscovery(for: peripheral)
-    return true
-}
-    
+    private func reuseSystemConnectedPeripheral() -> Bool {
+        guard let identifier = pairedPeripheralIdentifier,
+              let peripheral = centralManager.retrieveConnectedPeripherals(
+                  withServices: [serviceUUID]
+              ).first(where: { $0.identifier == identifier }),
+              peripheral.state == .connected else { return false }
+
+        debugLog("复用系统已连接的固定模块：\(identifier.uuidString)")
+        connectedPeripheral = peripheral
+        peripheral.delegate = self
+        isScanning = false
+        beginServiceDiscovery(for: peripheral)
+        return true
+    }
+
     func disconnect() {
-        //手动断开后暂停自动重连；再次点击扫描按钮可重新开启。
+        // 手动断开后暂停自动重连；再次点击扫描按钮可重新开启。
         autoConnectEnabled = false
-        failConnection ("已断开，自动连接已暂停")
+        failConnection("已断开，自动连接已暂停")
     }
 
     func rescan() {
@@ -253,7 +254,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         }
         startScan(allowDirectReconnect: false)
     }
-    
+
     func unlock() {
         guard !isWaitingForProximity else { return }
         // 刚认证完成时模块还在积累 RSSI 样本，先等待近区稳定，避免必然被拒。
@@ -265,6 +266,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             sendCommand(.unlock)
             return
         }
+
         isWaitingForProximity = true
         statusText = "正在确认距离..."
         let session = connectionID
@@ -296,11 +298,11 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             sendCommand(.unlock)
         }
     }
-    
+
     private func connect(to peripheral: CBPeripheral) {
         centralManager.stopScan()
         clearConnectionState()
-        
+
         connectedPeripheral = peripheral
         peripheral.delegate = self
         statusText = "正在连接 \(deviceName)..."
@@ -442,40 +444,39 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         isWaitingForProximity = false
         connectionTimeout?.cancel()
         phaseTimeout?.cancel()
-        responseReadFallback?.cancel() 
-        calibrationResultTimeout?.cancel() 
-        optionalUpdatesWorkItem?.cancel() 
-        connectionTimeout = nil 
-        phaseTimeout = nil 
-        responseReadFallback = nil 
-        calibrationResultTimeout = nil 
-        optionalUpdatesWorkItem = nil 
-        optionalUpdatesStarted = false 
-        resetPendingCommand() 
-        
-        isConnected = false 
-        isScanning = false 
-        isAuthenticated = false 
-        filteredRSSI = nil 
-        batteryLevel = nil 
-        isUnlocked = false 
-        isNearStable = false 
-        isCalibrating = false 
-        isCalibrationBusy = false 
-        calibrationResultText = nil 
-        calibrationSucceeded = false 
-        
-        authState = .idle 
-        setupStage = .idle 
-        confirmedNotificationUUIDs.removeAll() 
-        phoneNonce = nil 
-        pendingModuleResponse = nil 
-        pendingAuthenticationStatus = false 
-        commandSessionTag = nil 
-        commandSequence = 0 
-        
-        activeCalibrationSequence = nil 
-        
+        responseReadFallback?.cancel()
+        calibrationResultTimeout?.cancel()
+        optionalUpdatesWorkItem?.cancel()
+        connectionTimeout = nil
+        phaseTimeout = nil
+        responseReadFallback = nil
+        calibrationResultTimeout = nil
+        optionalUpdatesWorkItem = nil
+        optionalUpdatesStarted = false
+        resetPendingCommand()
+
+        isConnected = false
+        isScanning = false
+        isAuthenticated = false
+        filteredRSSI = nil
+        batteryLevel = nil
+        isUnlocked = false
+        isNearStable = false
+        isCalibrating = false
+        isCalibrationBusy = false
+        calibrationResultText = nil
+        calibrationSucceeded = false
+
+        authState = .idle
+        setupStage = .idle
+        confirmedNotificationUUIDs.removeAll()
+        phoneNonce = nil
+        pendingModuleResponse = nil
+        pendingAuthenticationStatus = false
+        commandSessionTag = nil
+        commandSequence = 0
+        activeCalibrationSequence = nil
+
         challengeCharacteristic = nil
         responseCharacteristic = nil
         commandCharacteristic = nil
@@ -497,18 +498,18 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         pendingCommandResult = nil
     }
 
-    private func debugLog(_ message: String){
+    private func debugLog(_ message: String) {
         print("[BLE_KEY] \(message)")
     }
 
-    private func resetConnectionTiming(){
+    private func resetConnectionTiming() {
         connectionFlowStartedAt = CFAbsoluteTimeGetCurrent()
         appendTimingLog("开始连接流程｜0 ms")
     }
 
-    private func logConnectionTiming(_ stage: String){
+    private func logConnectionTiming(_ stage: String) {
         let milliseconds = (CFAbsoluteTimeGetCurrent() - connectionFlowStartedAt) * 1000
-        appendTimingLog("\(stage) ｜\(Int(milliseconds.rounded())) ms")
+        appendTimingLog("\(stage)｜\(Int(milliseconds.rounded())) ms")
     }
 
     private func appendTimingLog(_ message: String) {
@@ -524,8 +525,8 @@ private func reuseSystemConnectedPeripheral() -> Bool {
     }
 
     private func schedulePhaseTimeout(after seconds: TimeInterval = 10,
-                                     message: String,
-                                     peripheral: CBPeripheral){
+                                      message: String,
+                                      peripheral: CBPeripheral) {
         phaseTimeout?.cancel()
         let session = connectionID
         let timeout = DispatchWorkItem { [weak self, weak peripheral] in
@@ -536,16 +537,17 @@ private func reuseSystemConnectedPeripheral() -> Bool {
                   self.isConnected else { return }
             self.failConnection(message)
         }
-         phaseTimeout = timeout
+        phaseTimeout = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: timeout)
     }
+
     // MARK: - 双向认证
     private func prepareAuthentication() {
         guard setupStage == .discoveringCharacteristics,
               let challenge = challengeCharacteristic,
               let response = responseCharacteristic,
               let command = commandCharacteristic,
-              let status = statusCharacteristic, 
+              let status = statusCharacteristic,
               challenge.properties.contains(.write),
               response.properties.contains(.read),
               response.properties.contains(.notify),
@@ -555,7 +557,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             authenticationFailed("模块特征不完整或读写属性不匹配")
             return
         }
-        
+
         setupStage = .authenticating
         authState = .waitingForResponseNotification
         isAuthenticated = false
@@ -565,13 +567,14 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         startAuthentication()
         beginNotificationSubscriptions()
     }
+
     private func beginNotificationSubscriptions() {
         guard let peripheral = connectedPeripheral,
               let response = responseCharacteristic,
               let status = statusCharacteristic,
               setupStage == .authenticating else { return }
 
-        //两个 CCC 订阅并行发起，不阻断已经开始的AES认证。
+        // 两个 CCC 订阅并行发起，不阻断已经开始的 AES 认证。
         for characteristic in [response, status] {
             debugLog("订阅 \(characteristic.uuid.uuidString)")
             if characteristic.isNotifying {
@@ -580,14 +583,16 @@ private func reuseSystemConnectedPeripheral() -> Bool {
                 peripheral.setNotifyValue(true, for: characteristic)
             }
         }
+
     }
 
     private func notificationSubscriptionCompleted(_ characteristic: CBCharacteristic,
-                                                  for peripheral: CBPeripheral){
+                                                   for peripheral: CBPeripheral) {
         guard connectedPeripheral === peripheral,
               setupStage == .authenticating || setupStage == .ready,
               characteristic.uuid == responseUUID || characteristic.uuid == statusUUID,
               characteristic.isNotifying else { return }
+
         debugLog("已订阅 \(characteristic.uuid.uuidString)")
         confirmedNotificationUUIDs.insert(characteristic.uuid)
     }
@@ -610,17 +615,18 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         commandSessionTag = nil
         authState = .waitingForChallengeWrite
         isAuthenticated = false
-        statusText = "正在优先发送Challenge..."
-        debugLog("发送16字节Challenge，通知订阅并行进行")
+        statusText = "正在优先发送 Challenge..."
+        debugLog("发送 16 字节 Challenge，通知订阅并行进行")
         logConnectionTiming("开始认证，Challenge 优先提交")
-        schedulePhaseTimeout(after:8,
-                    message: "认证超时：challenge写入未确认",
-                    peripheral: peripheral)
+        schedulePhaseTimeout(after: 8,
+                             message: "认证超时：Challenge 写入未确认",
+                             peripheral: peripheral)
+
         // 第一步必须写原始 phone_nonce，由模块计算 AES(phone_nonce)。
         peripheral.writeValue(Data(nonce), for: characteristic, type: .withResponse)
     }
 
-    private func handleModuleResponse(_ data: Data){
+    private func handleModuleResponse(_ data: Data) {
         guard setupStage == .authenticating else { return }
         if authState == .waitingForChallengeWrite {
             // 通知可能先于 Challenge 写确认到达，先缓存，确认写成功后再发送 Proof。
@@ -630,33 +636,34 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         }
         guard authState == .waitingForModuleResponse else { return }
         pendingModuleResponse = nil
-        guard data.count == 32 else{
-            authenticationFailed("认证响应长度错误 ： \(data.count)字节")
+        guard data.count == 32 else {
+            authenticationFailed("认证响应长度错误：\(data.count) 字节")
             return
         }
         guard let expectedNonce = phoneNonce,
-            let decrypted = aesECBDecrypt(data: Data(data.prefix(16))),
-            decrypted == expectedNonce else{
+              let decrypted = aesECBDecrypt(data: Data(data.prefix(16))),
+              decrypted == expectedNonce else {
             authenticationFailed("模块认证失败：随机数不匹配")
             return
         }
         guard let proof = aesECBEncrypt(data: Data(data.suffix(16))),
-              let peripheral = connectedPeripheral, 
+              let peripheral = connectedPeripheral,
               let challenge = challengeCharacteristic else {
             authenticationFailed("生成手机认证应答失败")
             return
         }
+
         responseReadFallback?.cancel()
         responseReadFallback = nil
         phoneNonce = nil
         // 命令明文绑定本次模块随机数，防止旧会话密文跨会话重放。
         commandSessionTag = Data(data.suffix(16).prefix(4))
         authState = .waitingForProofWrite
-        statusText = "模块已验证，正在验证手机..."
-        debugLog("模块响应校验通过，发送proof")
-        schedulePhaseTimeout(after:8,
-                    message: "认证超时：proof写入未确认",
-                    peripheral: peripheral)
+        statusText = "模块已验证，正在发送手机 Proof..."
+        debugLog("模块响应校验通过，发送 Proof")
+        schedulePhaseTimeout(after: 8,
+                             message: "认证超时：Proof 写入未确认",
+                             peripheral: peripheral)
 
         // 第二步返回 AES(module_nonce)，此时还不能宣告双向认证成功。
         peripheral.writeValue(proof, for: challenge, type: .withResponse)
@@ -708,54 +715,56 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         optionalUpdatesStarted = true
         optionalUpdatesWorkItem?.cancel()
         optionalUpdatesWorkItem = nil
+
         // RSSI 和电量在认证及首条指令之外处理，失败不影响钥匙指令。
         if let rssi = rssiCharacteristic {
             if rssi.properties.contains(.read) {
                 peripheral.readValue(for: rssi)
             }
-        if rssi.properties.contains(.notify), !rssi.isNotifying {
-            peripheral.setNotifyValue(true, for: rssi)
+            if rssi.properties.contains(.notify), !rssi.isNotifying {
+                peripheral.setNotifyValue(true, for: rssi)
+            }
+        }
+
+        if let batteryService = peripheral.services?.first(where: {
+            $0.uuid == batteryServiceUUID
+        }) {
+            peripheral.discoverCharacteristics([batteryLevelUUID], for: batteryService)
+        } else {
+            peripheral.discoverServices([batteryServiceUUID])
         }
     }
 
-    if let batteryService = peripheral.services?.first(where: {
-        $0.uuid == batteryServiceUUID
-    }) {
-        peripheral.discoverCharacteristics([batteryLevelUUID], for: batteryService)
-    } else {
-        peripheral.discoverServices([batteryServiceUUID])
-    }
-}
-
-    private func authenticationFailed(_ message: String){
-        // 认证失败后模块可能还在等待Proof，必须断开以清除模块认证状态。
+    private func authenticationFailed(_ message: String) {
+        // 认证失败后模块可能还在等待 Proof，必须断开以清除模块认证状态。
         failConnection(message)
     }
 
-    private func scheduleResponseReadFallback(){
+    private func scheduleResponseReadFallback() {
         responseReadFallback?.cancel()
         let session = connectionID
         let read = DispatchWorkItem { [weak self] in
             guard let self = self,
-                self.connectionID == session,
-                self.authState == .waitingForModuleResponse,
-                let peripheral = self.connectedPeripheral,
-                let response = self.responseCharacteristic else { return }
-                self.debugLog("认证响应通知未到达，回退读取 Response")
-                peripheral.readValue(for:response)                     
-            }
-        responseReadFallback  = read
+                  self.connectionID == session,
+                  self.authState == .waitingForModuleResponse,
+                  let peripheral = self.connectedPeripheral,
+                  let response = self.responseCharacteristic else { return }
+            self.debugLog("认证响应通知未到达，回退读取 Response")
+            peripheral.readValue(for: response)
+        }
+        responseReadFallback = read
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: read)
     }
+
     private func scheduleCommandTimeout(for sequence: UInt32, peripheral: CBPeripheral) {
         commandTimeout?.cancel()
         let session = connectionID
         let timeout = DispatchWorkItem { [weak self, weak peripheral] in
             guard let self = self,
-            let peripheral = peripheral,
-            self.connectionID == session,
-            self.connectedPeripheral === peripheral,
-            self.pendingCommandSequence == sequence else { return }
+                  let peripheral = peripheral,
+                  self.connectionID == session,
+                  self.connectedPeripheral === peripheral,
+                  self.pendingCommandSequence == sequence else { return }
 
             self.failConnection("指令确认超时，为安全起见已断开")
         }
@@ -774,7 +783,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
                   self.setupStage == .ready,
                   let peripheral = self.connectedPeripheral,
                   let response = self.responseCharacteristic else { return }
-    
+
             if let sequence = commandSeq {
                 guard self.pendingCommandSequence == sequence,
                       self.pendingCommandWriteConfirmed else { return }
@@ -783,7 +792,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             } else {
                 return
             }
-    
+
             self.debugLog("命令结果通知未到达，回退读取 Response")
             peripheral.readValue(for: response)
         }
@@ -834,7 +843,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             statusText = "生成指令随机数失败"
             return
         }
-        
+
         let sequence = commandSequence + 1
         var plaintext = [UInt8](repeating: 0, count: 16)
         plaintext[0] = command.rawValue
@@ -850,6 +859,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             return
         }
 
+
         optionalUpdatesWorkItem?.cancel()
         optionalUpdatesWorkItem = nil
         if command == .calibrateOneMeter {
@@ -857,9 +867,8 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             calibrationResultText = nil
             calibrationSucceeded = false
         }
-
         commandSequence = sequence
-        pendingCommand = command 
+        pendingCommand = command
         pendingCommandSequence = sequence
         pendingCommandWriteConfirmed = false
         pendingCommandResult = nil
@@ -868,7 +877,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         peripheral.writeValue(encrypted, for: characteristic, type: .withResponse)
     }
 
-    //MARK 状态与随机数
+//MARK 状态与随机数
     private func handleStatus(_ data: Data) {
         guard data.count == 1 else {
             if authState == .waitingForProofWrite || authState == .waitingForAuthenticationStatus {
@@ -881,11 +890,11 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         let wasAuthenticated = isAuthenticated
         let wasUnlocked = isUnlocked
         let wasCalibrating = isCalibrating
-    
+
         isUnlocked = status & (1 << 1) != 0
         isNearStable = status & (1 << 2) != 0
         isCalibrating = status & (1 << 4) != 0
-    
+
         if moduleAuthenticated {
             switch authState {
             case .waitingForProofWrite:
@@ -906,14 +915,14 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             failConnection("模块认证已失效，请重新连接")
             return
         }
-    
+
         // UI 与发送指令使用同一判定。
         isAuthenticated = moduleAuthenticated && authState == .authenticated
 
         if isWaitingForProximity && isNearStable && isAuthenticated {
             finishUnlockWait(send: true)
         }
-        
+
         if wasCalibrating && !isCalibrating && isCalibrationBusy,
            activeCalibrationSequence != nil {
             // 标定采样已结束但最终结果通知可能丢失，读取最新 Response 补齐。
@@ -967,6 +976,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             }
             return
         }
+
         guard let command = pendingCommand,
               command.rawValue == result.command,
               pendingCommandSequence == result.sequence else {
@@ -980,7 +990,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         }
         completePendingCommand(command, with: result)
     }
-    
+
     private func completePendingCommand(_ command: KeyCommand, with result: CommandResult) {
         resetPendingCommand()
         handleStatus(Data([result.status]))
@@ -1000,7 +1010,7 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             }
             return
         }
-    
+
         switch result.code {
         case .success:
             statusText = "\(command.title)完成：当前\(isUnlocked ? "已解锁" : "已闭锁")"
@@ -1015,13 +1025,13 @@ private func reuseSystemConnectedPeripheral() -> Bool {
         case .unsupported:
             statusText = "模块不支持\(command.title)指令"
         case .rejected:
-        statusText = "\(command.title)指令被模块拒绝"
+            statusText = "\(command.title)指令被模块拒绝"
         default:
             statusText = "\(command.title)失败：结果码 \(result.rawCode)"
         }
         scheduleOptionalUpdates(after: 0.5)
     }
-            
+
     private func finishCalibration(with result: CommandResult) {
         calibrationResultTimeout?.cancel()
         responseReadFallback?.cancel()
@@ -1065,18 +1075,18 @@ private func reuseSystemConnectedPeripheral() -> Bool {
     private func aesECBEncrypt(data: Data) -> Data? {
         return crypt(data: data, operation: CCOperation(kCCEncrypt))
     }
-    
+
     private func aesECBDecrypt(data: Data) -> Data? {
         return crypt(data: data, operation: CCOperation(kCCDecrypt))
     }
-    
+
     private func crypt(data: Data, operation: CCOperation) -> Data? {
         guard data.count == kCCBlockSizeAES128 else { return nil }
-        
+
         var outLength = 0
         var outBytes = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
         let inputBytes = [UInt8](data)
-        
+
         let status = CCCrypt(
             operation,
             CCAlgorithm(kCCAlgorithmAES),
@@ -1090,12 +1100,12 @@ private func reuseSystemConnectedPeripheral() -> Bool {
             kCCBlockSizeAES128,
             &outLength
         )
-        
+
         guard status == kCCSuccess, outLength ==  kCCBlockSizeAES128 else {
             print("CCCrypt error: \(status)")
             return nil
         }
-        
+
         return Data(outBytes)
     }
 }
@@ -1111,7 +1121,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
             candidates = peripherals
         }
         guard let peripheral = candidates.first(where: { $0.state == .connected }) ??
-              candidates.first(where: { $0.state == .connecting }) ?? candidates.first else {
+                candidates.first(where: { $0.state == .connecting }) ?? candidates.first else {
             debugLog("忽略未配对模块的状态恢复记录")
             return
         }
@@ -1149,7 +1159,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
             }
             statusText = message
         }
-    
+
         switch central.state {
         case .poweredOn:
             if let restored = restoredPeripheral, autoConnectEnabled {
@@ -1174,37 +1184,39 @@ extension BluetoothManager: CBCentralManagerDelegate {
             handleUnavailable("蓝牙不可用")
         }
     }
-    
+
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String : Any], rssi RSSI: NSNumber) {
         guard autoConnectEnabled,
               !ignoredPeripheralIdentifiers.contains(peripheral.identifier) else { return }
+
         guard connectedPeripheral == nil else { return }
+
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
         let advertisedServices = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
         guard advertisedName == deviceName || peripheral.name == deviceName ||
-              advertisedServices.contains(serviceUUID) else { return }
-        logConnectionTiming("扫描发现固定模块, RSSI \(RSSI.intValue) dBm")
+                advertisedServices.contains(serviceUUID) else { return }
+        logConnectionTiming("扫描发现固定模块，RSSI \(RSSI.intValue) dBm")
         connect(to: peripheral)
     }
-    
+
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard connectedPeripheral === peripheral else { return }
         quickReconnectAttempted = false
         logConnectionTiming("BLE 链路已连接")
         beginServiceDiscovery(for: peripheral)
     }
-    
-    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, 
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
         guard connectedPeripheral === peripheral else { return }
-        failConnection("连接失败: \(error?.localizedDescription ?? "未知错误")", linkLost: true)
+        failConnection("连接失败：\(error?.localizedDescription ?? "未知错误")", linkLost: true)
     }
-    
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, 
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
                         error: Error?) {
         guard connectedPeripheral === peripheral else { return }
-        let message = error.map{ "连接断开: \($0.localizedDescription)"} ?? "连接已断开"
+        let message = error.map { "连接断开：\($0.localizedDescription)" } ?? "连接已断开"
         failConnection(message, linkLost: true)
     }
 }
@@ -1216,7 +1228,7 @@ extension BluetoothManager: CBPeripheralDelegate {
 
         if setupStage == .ready {
             if let error = error {
-                 debugLog("电量服务发现失败：\(error.localizedDescription)")
+                debugLog("电量服务发现失败：\(error.localizedDescription)")
                 return
             }
             if let batteryService = peripheral.services?.first(where: {
@@ -1228,26 +1240,29 @@ extension BluetoothManager: CBPeripheralDelegate {
             }
             return
         }
+
         guard setupStage == .discoveringServices else { return }
-        if let error = error{
-            failConnection ("服务发现失败：\(error.localizedDescription)")
+        if let error = error {
+            failConnection("服务发现失败：\(error.localizedDescription)")
             return
         }
         let services = peripheral.services ?? []
         let discoveredUUIDs = services.map { $0.uuid.uuidString }
-        debugLog("发现 \(services.count) 个服务：\(discoveredUUIDs.joined(separator:","))")
+        debugLog("发现 \(services.count) 个服务：\(discoveredUUIDs.joined(separator: ", "))")
+
         guard let service = services.first(where: { $0.uuid == serviceUUID }) else {
             let detail = services.isEmpty
-            ? "服务列表为空"
-            : "实际服务：\(discoveredUUIDs.joined(separator:","))"
-            failConnection ("未找到车钥匙服务：\(detail)")
+                ? "服务列表为空"
+                : "实际服务：\(discoveredUUIDs.joined(separator: ", "))"
+            failConnection("未找到车钥匙服务；\(detail)")
             return
         }
+
         setupStage = .discoveringCharacteristics
         statusText = "已找到车钥匙服务，正在发现特征..."
         debugLog("服务发现成功，开始发现特征")
         logConnectionTiming("车钥匙服务发现完成")
-        schedulePhaseTimeout(message: "特征发现超时",peripheral: peripheral)
+        schedulePhaseTimeout(message: "特征发现超时", peripheral: peripheral)
         peripheral.discoverCharacteristics([
             challengeUUID,
             responseUUID,
@@ -1256,21 +1271,21 @@ extension BluetoothManager: CBPeripheralDelegate {
             statusUUID
         ], for: service)
     }
-    
+
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                     error: Error?) {
         guard connectedPeripheral === peripheral else { return }
 
         if service.uuid == batteryServiceUUID {
             if let error = error {
-                debugLog("电量特征发现失败: \(error.localizedDescription)")
-                return 
+                debugLog("电量特征发现失败：\(error.localizedDescription)")
+                return
             }
             guard let battery = service.characteristics?.first(where: {
                 $0.uuid == batteryLevelUUID
-            })else{
+            }) else {
                 debugLog("未找到标准电量特征 2A19")
-                return 
+                return
             }
 
             batteryCharacteristic = battery
@@ -1283,10 +1298,11 @@ extension BluetoothManager: CBPeripheralDelegate {
             }
             return
         }
+
         guard service.uuid == serviceUUID,
               setupStage == .discoveringCharacteristics else { return }
         if let error = error {
-            failConnection ("特征发现失败：\(error.localizedDescription)")
+            failConnection("特征发现失败：\(error.localizedDescription)")
             return
         }
 
@@ -1309,10 +1325,11 @@ extension BluetoothManager: CBPeripheralDelegate {
             }
         }
 
-        statusText = "特征发现完成，正在校验模块能力"
+        statusText = "特征发现完成，正在校验模块能力..."
         logConnectionTiming("车钥匙特征发现完成")
         prepareAuthentication()
     }
+
     func peripheral(_ peripheral: CBPeripheral,
                     didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: Error?) {
@@ -1322,11 +1339,11 @@ extension BluetoothManager: CBPeripheralDelegate {
             if let error = error {
                 debugLog("订阅电量通知失败：\(error.localizedDescription)")
             } else {
-                 debugLog("电量通知状态：\(characteristic.isNotifying ? "已开启" : "已关闭")")
+                debugLog("电量通知状态：\(characteristic.isNotifying ? "已开启" : "已关闭")")
             }
             return
         }
-        
+
         if characteristic.uuid == rssiUUID {
             if let error = error {
                 debugLog("订阅 RSSI 通知失败：\(error.localizedDescription)")
@@ -1335,22 +1352,22 @@ extension BluetoothManager: CBPeripheralDelegate {
             }
             return
         }
-        guard characteristic.uuid == responseUUID || characteristic.uuid == statusUUID else { return }
-        
-        if let error = error {
-                failConnection("订阅\(characteristic.uuid.uuidString)失败：\(error.localizedDescription)")
-                return
-            }
-        
 
-        guard characteristic.isNotifying else { 
-                failConnection("模块通知未开启：\(characteristic.uuid.uuidString)")
-                return      
+        guard characteristic.uuid == responseUUID || characteristic.uuid == statusUUID else { return }
+
+        if let error = error {
+            failConnection("订阅 \(characteristic.uuid.uuidString) 失败：\(error.localizedDescription)")
+            return
         }
+        guard characteristic.isNotifying else {
+            failConnection("模块通知未开启：\(characteristic.uuid.uuidString)")
+            return
+        }
+
         notificationSubscriptionCompleted(characteristic, for: peripheral)
     }
 
-func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
                     error: Error?) {
         guard connectedPeripheral === peripheral else { return }
         if let error = error {
@@ -1387,18 +1404,18 @@ func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CB
         case statusUUID:
             handleStatus(data)
         case batteryLevelUUID:
-            guard data.count == 1, data[0] <= 100 else { 
-                debugLog("电量数据长度或数值无效")      
+            guard data.count == 1, data[0] <= 100 else {
+                debugLog("电量数据长度或数值无效")
                 return
             }
             batteryLevel = Int(data[0])
-            debugLog("电池电量：\(data[0])%")      
+            debugLog("电池电量：\(data[0])%")
         default:
             break
         }
     }
 
-func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
                     error: Error?) {
         guard connectedPeripheral === peripheral else { return }
 
@@ -1409,22 +1426,23 @@ func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBC
                 return
             }
             guard setupStage == .authenticating else { return }
+
             switch authState {
             case .waitingForChallengeWrite:
                 authState = .waitingForModuleResponse
                 statusText = "Challenge 写入成功，等待模块响应..."
-                debugLog("Challenge 写入成功，等待32字节模块响应")
+                debugLog("Challenge 写入成功，等待 32 字节模块响应")
                 if let earlyResponse = pendingModuleResponse {
                     handleModuleResponse(earlyResponse)
                 } else {
-                    schedulePhaseTimeout(after:8,
-                                        message: "认证超时：未收到模块响应",
-                                        peripheral: peripheral)
+                    schedulePhaseTimeout(after: 8,
+                                         message: "认证超时：未收到模块响应",
+                                         peripheral: peripheral)
                     scheduleResponseReadFallback()
                 }
             case .waitingForProofWrite:
                 authState = .waitingForAuthenticationStatus
-                statusText = "proof写入成功，等待模块认证状态..."
+                statusText = "Proof 写入成功，等待模块认证状态..."
                 if pendingAuthenticationStatus {
                     debugLog("Proof 写确认到达，消费提前到达的认证成功状态")
                     completeAuthentication()
@@ -1433,8 +1451,8 @@ func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBC
                 debugLog("Proof 写入成功，读取模块状态")
                 schedulePhaseTimeout(after: 8,
                                      message: "认证超时：未收到模块认证状态",
-                                    peripheral: peripheral)
-                guard let status = statusCharacteristic else{
+                                     peripheral: peripheral)
+                guard let status = statusCharacteristic else {
                     authenticationFailed("模块状态特征不可用")
                     return
                 }
@@ -1459,7 +1477,7 @@ func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBC
                 scheduleOptionalUpdates(after: 0.5)
                 return
             }
-        
+
             // ATT 写确认只证明请求已写入；执行结果必须匹配命令和序号。
             pendingCommandWriteConfirmed = true
             statusText = "\(command.title)指令已发送，等待模块结果"
@@ -1474,5 +1492,4 @@ func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBC
         }
     }
 }
-
 
