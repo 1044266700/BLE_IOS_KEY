@@ -367,6 +367,7 @@ final class VehicleDoorController: ObservableObject {
     func flashLights() {
         guard isLoaded else { return }
         lightsOn = false
+        applyLights(on: false, animated: false)
         flashHazardLights()
     }
 
@@ -399,17 +400,24 @@ final class VehicleDoorController: ObservableObject {
             let hingeWorld = mirror.hingeWorldPosition
             let hingeInParent = parent.convert(position: hingeWorld, from: nil)
 
+            let mirrorLocalTransform = node.transform
+            
             let pivot = Entity()
             pivot.name = "\(mirror.nodeName)_pivot"
             pivot.position = hingeInParent
             parent.addChild(pivot)
 
-            // 把镜子的世界变换保留下来，但挂到 pivot 下
-            let worldTransform = node.transformMatrix(relativeTo: nil)
+            // 显式把镜子挂到 pivot 下，保持"门本地坐标系下"的位置不变：
+            //   pivot 相对门 = hingeInParent
+            //   镜子相对 pivot = mirrorLocalTransform 平移 − hingeInParent
             node.removeFromParent()
-            pivot.addChild(node, preservingWorldTransform: true)
-            // 此时 node.transform 已被 RealityKit 自动转换；记下新的本地变换
-            _ = worldTransform
+            pivot.addChild(node)
+            node.transform = Transform(
+                scale: mirrorLocalTransform.scale,
+                rotation: mirrorLocalTransform.rotation,
+                translation: mirrorLocalTransform.translation - hingeInParent
+            )
+            mirrorOriginalTransforms[mirror] = node.transform
 
             mirrorPivotEntities[mirror] = pivot
         }
@@ -480,11 +488,20 @@ final class VehicleDoorController: ObservableObject {
         let seq: [(Double, Bool)] = [(0, true), (0.18, false), (0.38, true), (0.58, false)]
         for (delay, on) in seq {
             let work = DispatchWorkItem { [weak self] in
-                self?.applyLights(on: on, animated: false)
                 self?.applyFlashers(on: on)
+                self?.applyRearHazards(on: on)
             }
             lightBlinkWorkItems.append(work)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+
+    /// 后方红色警示灯（与琥珀色后视镜灯一起闪，形成"全车双闪"效果）
+    private func applyRearHazards(on: Bool) {
+        for light in [CarLight.brakeLeft, .brakeRight, .brakeHigh] {
+            guard let entity = lightEntities[light] as? ModelEntity,
+                  let mats = on ? lightOnMaterials[light] : lightOffMaterials[light] else { continue }
+            entity.model?.materials = mats
         }
     }
     
