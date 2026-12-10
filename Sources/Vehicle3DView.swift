@@ -170,10 +170,11 @@ struct VehicleSceneView: UIViewRepresentable {
         sceneView.environment.lighting.intensityExponent = 1.2
 
         let camera = PerspectiveCamera()
-        // 保持原机位方向与注视点不变，仅沿视线拉近到 0.75 倍距离，画面放大约 1.33 倍
+        // 保持原机位方向与注视点不变，，让车身铺满卡片
+        // 0.75 约为 1.33 倍，0.42 约为 1.8 倍；调小更放大，调大更缩小
         let cameraTarget = SIMD3<Float>(0, 0.62, 0)
         let baseCameraPosition = SIMD3<Float>(3.5, 2.2, 4.0)
-        let cameraDistanceScale: Float = 0.75
+        let cameraDistanceScale: Float = 0.42
         let cameraPosition = cameraTarget + (baseCameraPosition - cameraTarget) * cameraDistanceScale
         camera.look(at: cameraTarget, from: cameraPosition, relativeTo: nil)
         let cameraAnchor = AnchorEntity(world: .zero)
