@@ -377,7 +377,7 @@ final class VehicleDoorController: ObservableObject {
 
     private func applyLights(on: Bool, animated: Bool) {
         for light in CarLight.all {
-            guard let entity = lightEntities[light],
+            guard let entity = lightEntities[light] as? ModelEntity,
                   let mats = on ? lightOnMaterials[light] : lightOffMaterials[light] else { continue }
             entity.model?.materials = mats
         }
@@ -467,7 +467,7 @@ final class VehicleDoorController: ObservableObject {
 
     private func applyFlashers(on: Bool) {
         for flasher in CarFlasher.allCases {
-            guard let e = flasherEntities[flasher],
+            guard let e = flasherEntities[flasher]as? ModelEntity,
                   let mats = on ? flasherOnMaterials[flasher] : flasherOffMaterials[flasher] else { continue }
             e.model?.materials = mats
         }
