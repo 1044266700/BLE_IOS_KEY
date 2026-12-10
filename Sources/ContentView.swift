@@ -388,54 +388,11 @@ private struct VehicleHeroView: View {
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                // 摄影棚背景：冷调渐变 + 顶部柔光 + 地面压暗，比纯白背景更有纵深，
-                // 也与页面的浅灰蓝风格保持一致。
                 LinearGradient(
-                    gradient: Gradient(stops: [
-                        .init(color: Color(red: 0.905, green: 0.928, blue: 0.960), location: 0.0),
-                        .init(color: Color(red: 0.952, green: 0.964, blue: 0.980), location: 0.55),
-                        .init(color: Color(red: 0.858, green: 0.884, blue: 0.920), location: 1.0)
-                    ]),
+                    colors: [Color(red: 0.94, green: 0.95, blue: 0.97), Color.white],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-
-                RadialGradient(
-                    colors: [Color.white.opacity(0.85), Color.white.opacity(0)],
-                    center: UnitPoint(x: 0.5, y: 0.28),
-                    startRadius: 6,
-                    endRadius: 190
-                )
-
-                // 地面暗部：车下方逐渐压暗，形成“落在台面上”的空间感。
-                Ellipse()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(red: 0.26, green: 0.31, blue: 0.40).opacity(0.16),
-                                Color(red: 0.26, green: 0.31, blue: 0.40).opacity(0)
-                            ],
-                            center: .center,
-                            startRadius: 2,
-                            endRadius: 170
-                        )
-                    )
-                    .frame(width: 420, height: 110)
-                    .offset(y: 90)
-
-                // 接触阴影：紧贴车轮的柔和投影，避免车看起来“飘”在背景上。
-                Ellipse()
-                    .fill(
-                        RadialGradient(
-                            colors: [Color.black.opacity(0.26), Color.black.opacity(0)],
-                            center: .center,
-                            startRadius: 1,
-                            endRadius: 130
-                        )
-                    )
-                    .frame(width: 320, height: 42)
-                    .blur(radius: 10)
-                    .offset(y: 78)
 
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
@@ -458,15 +415,6 @@ private struct VehicleHeroView: View {
                 }
 
                 VehicleSceneView(controller: doors)
-
-                // 轻微暗角，压住画面边缘、把视线集中到车身上，同时让卡片更有“摄影”感。
-                RadialGradient(
-                    colors: [Color.clear, Color(red: 0.17, green: 0.22, blue: 0.30).opacity(0.14)],
-                    center: .center,
-                    startRadius: 95,
-                    endRadius: 230
-                )
-                .allowsHitTesting(false)
 
                 if let errorMessage = doors.errorMessage {
                     Text(errorMessage)

@@ -248,7 +248,19 @@ final class VehicleDoorController: ObservableObject {
                 let anchor = AnchorEntity(world: .zero)
                 anchor.addChild(model)
                            
-                self.addStudioLights(to: anchor)
+                // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
+                let keyLight = DirectionalLight()
+                keyLight.light.intensity = 1800
+                keyLight.position = [-2.5, 4.0, 3.0]
+                keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
+                anchor.addChild(keyLight)
+            
+                // 对侧补光，避免车身暗部完全死黑，保留车身线条。
+                let fillLight = DirectionalLight()
+                fillLight.light.intensity = 600
+                fillLight.position = [3.0, 2.0, -2.0]
+                fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
+                anchor.addChild(fillLight)
 
                 sceneView.scene.addAnchor(anchor)
                 self.modelAnchor = anchor
@@ -268,34 +280,6 @@ final class VehicleDoorController: ObservableObject {
             }
         )
     }            
-
-    /// 摄影棚三点布光：暖色主光定形，冷色补光保留暗部细节，轮廓光把车身从背景里分离出来。
-    /// 配合 IBL 时总强度不宜过高，否则白色车漆容易过曝失去层次。
-    private func addStudioLights(to anchor: AnchorEntity) {
-        // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
-        let keyLight = DirectionalLight()
-        keyLight.light.intensity = 1300
-        keyLight.light.color = UIColor(red: 1.0, green: 0.96, blue: 0.90, alpha: 1)
-        keyLight.position = [-2.5, 4.0, 3.0]
-        keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
-        anchor.addChild(keyLight)
-
-        // 对侧冷色补光，避免车身暗部完全死黑，同时和主光形成冷暖层次。
-        let fillLight = DirectionalLight()
-        fillLight.light.intensity = 420
-        fillLight.light.color = UIColor(red: 0.80, green: 0.87, blue: 1.0, alpha: 1)
-        fillLight.position = [3.0, 2.0, -2.0]
-        fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
-        anchor.addChild(fillLight)
-
-        // 后方轮廓光，勾出车顶与肩线，让车身和背景之间有层次。
-        let rimLight = DirectionalLight()
-        rimLight.light.intensity = 520
-        rimLight.light.color = UIColor(red: 0.90, green: 0.95, blue: 1.0, alpha: 1)
-        rimLight.position = [2.2, 3.0, -3.0]
-        rimLight.look(at: [0, 0.7, 0], from: rimLight.position, relativeTo: nil)
-        anchor.addChild(rimLight)
-    }
 
     private func prepareLights(in model: Entity) {
         for light in CarLight.all {
@@ -581,19 +565,7 @@ struct VehicleSceneView: UIViewRepresentable {
         sceneView.isOpaque = false
         sceneView.isUserInteractionEnabled = false
         sceneView.environment.background = .color(.clear)
-        // 产品展示不需要运动模糊，开门推拉机位时保持车身轮廓干净锐利。
-        sceneView.renderOptions.insert(.disableMotionBlur)
-
-        // 环境光照（IBL）：Studio.skybox/studio_env.png 由 Xcode 在构建时编译为环境资源，
-        // 给车漆提供柔和的间接光与反射；资源缺失时自动退回下面的三点平行光。
-        sceneView.environment.lighting.intensityExponent = 1.0
-        if let environment = try? EnvironmentResource.load(named: "studio_env") {
-            sceneView.environment.lighting.resource = environment
-        } else {
-            #if DEBUG
-            print("[Car3D] environment resource not found; fallback to directional lights only")
-            #endif
-        }
+        sceneView.environment.lighting.intensityExponent = 1.2
 
         let camera = PerspectiveCamera()
         // 机位与距离都会在模型加载后按真实包围盒重新计算，这里只放一个占位。
