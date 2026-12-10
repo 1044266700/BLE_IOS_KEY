@@ -4,14 +4,115 @@ import SwiftUI
 import UIKit
 import simd
 
+// MARK: - 车灯节点
+enum CarLight: String, CaseIterable, Hashable {
+    case lowBeamLeft, lowBeamRight
+    case highBeamLeft, highBeamRight
+    case drlLeft, drlRight
+    case brakeLeft, brakeRight, brakeHigh
+    case tailLeft, tailRight
+    
+    /// USD 模型中的实际节点名（去掉路径前缀，RealityKit 用 findEntity(named:) 查找）
+    var nodeName: String {
+        switch self {
+        case .lowBeamLeft:   return "w206_headlight_L_001_w206_lowbeam_0"
+        case .lowBeamRight:  return "w206_headlight_R_001_w206_lowbeam_0"
+        case .highBeamLeft:  return "w206_headlight_L_001_w206_highbeam_0"
+        case .highBeamRight: return "w206_headlight_R_001_w206_highbeam_0"
+        case .drlLeft:       return "w206_headlight_L_001_w206_drl_L_0"
+        case .drlRight:      return "w206_headlight_R_001_w206_drl_R_0"
+        case .brakeLeft:     return "w206_taillight_euro_L_w206_shader_brake_0_0"
+        case .brakeRight:    return "w206_taillight_euro_R_w206_shader_brake_0_0"
+        case .brakeHigh:     return "w206_chmsl_sedan_w206_shader_brake_0_0"
+        case .tailLeft:      return "w206_tailgatelight_L_w206_lights_global_0"
+        case .tailRight:     return "w206_tailgatelight_R_w206_lights_global_0"
+        }
+    }
+    
+    /// 点亮时的自发光颜色
+    var emissiveColor: UIColor {
+        switch self {
+        case .lowBeamLeft, .lowBeamRight,
+             .highBeamLeft, .highBeamRight,
+             .drlLeft, .drlRight:
+            return UIColor(red: 1.0, green: 0.97, blue: 0.88, alpha: 1) // 暖白大灯
+        case .brakeLeft, .brakeRight, .brakeHigh:
+            return UIColor(red: 1.0, green: 0.08, blue: 0.05, alpha: 1) // 红色刹车
+        case .tailLeft, .tailRight:
+            return UIColor(red: 0.85, green: 0.06, blue: 0.06, alpha: 1) // 暗红尾灯
+        }
+    }
+    
+    var emissiveIntensity: Float {
+        switch self {
+        case .lowBeamLeft, .lowBeamRight,
+             .highBeamLeft, .highBeamRight: return 4.0
+        case .drlLeft, .drlRight:           return 2.5
+        case .brakeLeft, .brakeRight, .brakeHigh: return 3.0
+        case .tailLeft, .tailRight:         return 1.5
+        }
+    }
+    
+    static var frontLights: [CarLight] {
+        [.lowBeamLeft, .lowBeamRight, .drlLeft, .drlRight]
+    }
+    
+    static var rearLights: [CarLight] {
+        [.brakeLeft, .brakeRight, .brakeHigh, .tailLeft, .tailRight]
+    }
+    
+    static var all: [CarLight] { frontLights + rearLights }
+}
+
+// MARK: - 后视镜节点
+enum CarMirror: String, CaseIterable {
+    case left, right
+    
+    var nodeName: String {
+        switch self {
+        case .left: return "w206_mirror_L"
+        case .right: return "w206_mirror_R"
+        }
+    }
+    
+    /// 折叠角度：镜子贴向车门，左侧 +，右侧 - (绕 Y 轴)。
+    var foldAngle: Float {
+        switch self {
+        case .left: return -.pi / 2.4   // 约 75°
+        case .right: return .pi / 2.4
+        }
+    }
+    
+    /// 铰链世界坐标 (实测模型：车头 +Z，左侧 +X)：
+    /// 铰链柱在镜壳内侧最前端，贴近车门 A 柱位置。
+    var hingeWorldPosition: SIMD3<Float> {
+        switch self {
+        case .left: return SIMD3<Float>(0.755, 1.00, 0.38)
+        case .right: return SIMD3<Float>(-0.755, 1.00, 0.38)
+        }
+    }
+}
+
+// MARK: - 后视镜转向灯 (双闪用)
+enum CarFlasher: String, CaseIterable {
+    case left, right
+    
+    var nodeName: String {
+        switch self {
+        case .left: return "w206_mirror_L_w206_leftflash_0"
+        case .right: return "w206_mirror_R_w206_rightflash_0"
+        }
+    }
+}
+// MARK: - 车门节点
 enum CarDoor: String, CaseIterable, Identifiable {
     case frontLeft
     case frontRight
     case rearLeft
     case rearRight
-
+    
     var id: String { rawValue }
-
+    
     var title: String {
         switch self {
         case .frontLeft: return "左前"
@@ -20,7 +121,6 @@ enum CarDoor: String, CaseIterable, Identifiable {
         case .rearRight: return "右后"
         }
     }
-
     var nodeName: String {
         switch self {
         case .frontLeft: return "w206_door_FL"
@@ -38,6 +138,7 @@ enum CarDoor: String, CaseIterable, Identifiable {
     }
 }
 
+
 final class VehicleDoorController: ObservableObject {
     @Published private(set) var openDoors: Set<CarDoor> = []
     @Published private(set) var isLoaded = false
@@ -50,6 +151,21 @@ final class VehicleDoorController: ObservableObject {
     private var cameraAnchor: AnchorEntity?
     private var doorEntities: [CarDoor: Entity] = [:]
     private var closedTransforms: [CarDoor: Transform] = [:]
+    private var lightEntities: [CarLight: Entity] = [:]
+    private var lightOriginalMaterials: [CarLight: [RealityKit.Material]] = [:]
+    private var lightOffMaterials: [CarLight: [RealityKit.Material]] = [:]
+    private var lightOnMaterials: [CarLight: [RealityKit.Material]] = [:]
+    private var lightBlinkWorkItems: [DispatchWorkItem] = []
+    @Published private(set) var lightsOn = false
+
+    // 后视镜
+    private var mirrorEntities: [CarMirror: Entity] = [:]
+    private var mirrorOriginalTransforms: [CarMirror: Transform] = [:]
+    private var mirrorPivotEntities: [CarMirror: Entity] = [:]
+    private var flasherEntities: [CarFlasher: Entity] = [:]
+    private var flasherOnMaterials: [CarFlasher: [RealityKit.Material]] = [:]
+    private var flasherOffMaterials: [CarFlasher: [RealityKit.Material]] = [:]
+    @Published private(set) var mirrorsFolded = false
     private var loadCancellable: AnyCancellable?
     private var isLoading = false
     private var lastFitSize: CGSize = .zero
@@ -159,6 +275,11 @@ final class VehicleDoorController: ObservableObject {
                     return
                 }
 
+                // 收集车灯节点，预先生成"亮/灭"两套材质，运行时只做切换。
+                self.prepareLights(in: model)
+                self.prepareMirrors(in: model)
+                self.prepareFlashers(in: model)
+                           
                 let anchor = AnchorEntity(world: .zero)
                 anchor.addChild(model)
                            
@@ -195,6 +316,178 @@ final class VehicleDoorController: ObservableObject {
         )
     }            
 
+    private func prepareLights(in model: Entity) {
+        for light in CarLight.all {
+            guard let node = model.findEntity(named: light.nodeName) else { continue }
+            // USD 里 Mesh 挂在 Xform 的子级 geometry 上，加载到 RealityKit 后同名
+            let target = (node.findEntity(named: "geometry") as? ModelEntity)
+                ?? (node as? ModelEntity)
+            guard let modelEntity = target,
+                  let original = modelEntity.model?.materials else { continue }
+
+            lightEntities[light] = modelEntity
+            lightOriginalMaterials[light] = original
+
+            var offMats: [RealityKit.Material] = []
+            var onMats: [RealityKit.Material] = []
+            for mat in original {
+                if var pbr = mat as? PhysicallyBasedMaterial {
+                    var offPbr = pbr
+                    offPbr.emissiveColor = .init(color: .black)
+                    offMats.append(offPbr)
+
+                    pbr.emissiveColor = .init(color: light.emissiveColor)
+                    pbr.emissiveIntensity = light.emissiveIntensity
+                    onMats.append(pbr)
+                } else {
+                    offMats.append(UnlitMaterial(color: .darkGray))
+                    onMats.append(UnlitMaterial(color: light.emissiveColor))
+                }
+            }
+            lightOffMaterials[light] = offMats
+            lightOnMaterials[light] = onMats
+            // 默认全部熄灭
+            modelEntity.model?.materials = offMats
+        }
+        
+        #if DEBUG
+        print("[Car3D] lights found: \(lightEntities.keys.map { $0.rawValue }.sorted().joined(separator: ","))")
+        #endif
+    }
+
+    /// 切换所有车灯的亮灭状态
+    func setLights(on: Bool, animated: Bool = true) {
+        guard isLoaded else { return }
+        cancelBlink()
+        lightsOn = on
+        applyLights(on: on, animated: animated)
+    }
+
+    /// 短促地闪两次（闭锁反馈用）：大灯 + 后视镜转向灯一起双闪
+    func flashLights() {
+        guard isLoaded else { return }
+        lightsOn = false
+        flashHazardLights()
+    }
+
+    private func cancelBlink() {
+        for w in lightBlinkWorkItems { w.cancel() }
+        lightBlinkWorkItems.removeAll()
+    }
+
+    private func applyLights(on: Bool, animated: Bool) {
+        for light in CarLight.all {
+            guard let entity = lightEntities[light],
+                  let mats = on ? lightOnMaterials[light] : lightOffMaterials[light] else { continue }
+            entity.model?.materials = mats
+        }
+    }
+
+    // MARK: - 后视镜折叠 / 转向灯
+
+    /// 把后视镜重新挂到“铰链 pivot”下，pivot 原点设在真实铰链位置。
+    /// 折叠时只旋转 pivot，镜子整体绕铰链转动。
+    private func prepareMirrors(in model: Entity) {
+        for mirror in CarMirror.allCases {
+            guard let node = model.findEntity(named: mirror.nodeName),
+                  let parent = node.parent else { continue }
+
+            mirrorEntities[mirror] = node
+            mirrorOriginalTransforms[mirror] = node.transform
+
+            // 计算 pivot：铰链的世界坐标 -> 转回 parent（左/右前门）的本地空间
+            let hingeWorld = mirror.hingeWorldPosition
+            let hingeInParent = parent.convert(position: hingeWorld, from: nil)
+
+            let pivot = Entity()
+            pivot.name = "\(mirror.nodeName)_pivot"
+            pivot.position = hingeInParent
+            parent.addChild(pivot)
+
+            // 把镜子的世界变换保留下来，但挂到 pivot 下
+            let worldTransform = node.transformMatrix(relativeTo: nil)
+            node.removeFromParent()
+            pivot.addChild(node, preservingWorldTransform: true)
+            // 此时 node.transform 已被 RealityKit 自动转换；记下新的本地变换
+            _ = worldTransform
+
+            mirrorPivotEntities[mirror] = pivot
+        }
+    }
+
+    /// 折叠 / 展开后视镜
+    func setMirrors(folded: Bool, animated: Bool = true) {
+        guard isLoaded else { return }
+        mirrorsFolded = folded
+        for mirror in CarMirror.allCases {
+            guard let pivot = mirrorPivotEntities[mirror] else { continue }
+            let angle: Float = folded ? mirror.foldAngle : 0
+            let rotation = simd_quatf(angle: angle, axis: SIMD3<Float>(0, 1, 0))
+            var target = pivot.transform
+            target.rotation = rotation
+            if animated {
+                pivot.move(to: target, relativeTo: pivot.parent, duration: 0.5, timingFunction: .easeInOut)
+            } else {
+                pivot.transform = target
+            }
+        }
+    }
+
+    /// 给左右后视镜上的转向灯装上“亮/灭”材质
+    private func prepareFlashers(in model: Entity) {
+        for flasher in CarFlasher.allCases {
+            guard let node = model.findEntity(named: flasher.nodeName) else { continue }
+            let target = (node.findEntity(named: "geometry") as? ModelEntity)
+                ?? (node as? ModelEntity)
+            guard let modelEntity = target,
+                  let original = modelEntity.model?.materials else { continue }
+            flasherEntities[flasher] = modelEntity
+
+            var off: [RealityKit.Material] = []
+            var on: [RealityKit.Material] = []
+            for mat in original {
+                if var pbr = mat as? PhysicallyBasedMaterial {
+                    var offPbr = pbr
+                    offPbr.emissiveColor = .init(color: .black)
+                    off.append(offPbr)
+
+                    pbr.emissiveColor = .init(color: UIColor(red: 1.0, green: 0.55, blue: 0.10, alpha: 1)) // 琥珀色转向灯
+                    pbr.emissiveIntensity = 5.0
+                    on.append(pbr)
+                } else {
+                    off.append(UnlitMaterial(color: .darkGray))
+                    on.append(UnlitMaterial(color: UIColor(red: 1.0, green: 0.55, blue: 0.10, alpha: 1)))
+                }
+            }
+            flasherOnMaterials[flasher] = on
+            flasherOffMaterials[flasher] = off
+            modelEntity.model?.materials = off
+        }
+    }
+
+    private func applyFlashers(on: Bool) {
+        for flasher in CarFlasher.allCases {
+            guard let e = flasherEntities[flasher],
+                  let mats = on ? flasherOnMaterials[flasher] : flasherOffMaterials[flasher] else { continue }
+            e.model?.materials = mats
+        }
+    }
+
+    /// 双闪时大灯 + 转向灯一起闪
+    private func flashHazardLights() {
+        cancelBlink()
+        // 时序：亮 0.18s -> 灭 0.18s -> 亮 0.18s -> 灭
+        let seq: [(Double, Bool)] = [(0, true), (0.18, false), (0.38, true), (0.58, false)]
+        for (delay, on) in seq {
+            let work = DispatchWorkItem { [weak self] in
+                self?.applyLights(on: on, animated: false)
+                self?.applyFlashers(on: on)
+            }
+            lightBlinkWorkItems.append(work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+    
     /// 依据模型真实包围盒与固定视角，自动计算相机位置，保证车辆完整入镜且尽量铺满画面。
     private func fitCameraToModel(_ model: Entity, size: CGSize? = nil) {
         guard let camera = camera else { return }
