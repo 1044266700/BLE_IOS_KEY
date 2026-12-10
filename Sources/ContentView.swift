@@ -36,7 +36,7 @@ struct ContentView: View {
     private var header: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Mercedes Ben C350eL")
+                Text("Mercedes Benz C350eL")
                     .font(.system(size: 30, weight: .bold))
                     .foregroundColor(primaryText)
                 HStack(spacing: 5) {
@@ -438,15 +438,13 @@ private struct VehicleHeroView: View {
             signalAnimating = isConnected
             doors.setAll(open: isUnlocked, animated: false)
             doors.setLights(on: isUnlocked, animated: false)
-            doors.setMirrors(folded: !isUnlocked, animated: false)
         }
         .onChange(of: isConnected) { connected in
             signalAnimating = connected
         }
         .onChange(of: isUnlocked) { unlocked in
             doors.setAll(open: unlocked, animated: !reduceMotion)
-            // 解锁：大灯常亮、后视镜展开；闭锁：双闪两下、后视镜折叠
-            doors.setMirrors(folded: !unlocked, animated: !reduceMotion)
+            // 解锁：大灯常亮；闭锁：双闪两下
             if unlocked {
                 doors.setLights(on: true)
             } else {
@@ -457,7 +455,6 @@ private struct VehicleHeroView: View {
             if loaded {
                 doors.setAll(open: isUnlocked, animated: false)
                 doors.setLights(on: isUnlocked, animated: false)
-                doors.setMirrors(folded: !isUnlocked, animated: false)
             }
         }
     }

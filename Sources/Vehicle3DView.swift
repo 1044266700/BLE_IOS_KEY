@@ -64,35 +64,6 @@ enum CarLight: String, CaseIterable, Hashable {
     static var all: [CarLight] { frontLights + rearLights }
 }
 
-// MARK: - 后视镜节点
-enum CarMirror: String, CaseIterable {
-    case left, right
-    
-    var nodeName: String {
-        switch self {
-        case .left: return "w206_mirror_L"
-        case .right: return "w206_mirror_R"
-        }
-    }
-    
-    /// 折叠角度：镜子贴向车门，左侧 +，右侧 - (绕 Y 轴)。
-    var foldAngle: Float {
-        switch self {
-        case .left: return -.pi / 2.4   // 约 75°
-        case .right: return .pi / 2.4
-        }
-    }
-    
-    /// 铰链世界坐标 (实测模型：车头 +Z，左侧 +X)：
-    /// 铰链柱在镜壳内侧最前端，贴近车门 A 柱位置。
-    var hingeWorldPosition: SIMD3<Float> {
-        switch self {
-        case .left: return SIMD3<Float>(0.755, 1.00, 0.38)
-        case .right: return SIMD3<Float>(-0.755, 1.00, 0.38)
-        }
-    }
-}
-
 // MARK: - 后视镜转向灯 (双闪用)
 enum CarFlasher: String, CaseIterable {
     case left, right
@@ -158,14 +129,9 @@ final class VehicleDoorController: ObservableObject {
     private var lightBlinkWorkItems: [DispatchWorkItem] = []
     @Published private(set) var lightsOn = false
 
-    // 后视镜
-    private var mirrorEntities: [CarMirror: Entity] = [:]
-    private var mirrorOriginalTransforms: [CarMirror: Transform] = [:]
-    private var mirrorPivotEntities: [CarMirror: Entity] = [:]
     private var flasherEntities: [CarFlasher: Entity] = [:]
     private var flasherOnMaterials: [CarFlasher: [RealityKit.Material]] = [:]
     private var flasherOffMaterials: [CarFlasher: [RealityKit.Material]] = [:]
-    @Published private(set) var mirrorsFolded = false
     private var loadCancellable: AnyCancellable?
     private var isLoading = false
     private var lastFitSize: CGSize = .zero
@@ -277,7 +243,6 @@ final class VehicleDoorController: ObservableObject {
 
                 // 收集车灯节点，预先生成"亮/灭"两套材质，运行时只做切换。
                 self.prepareLights(in: model)
-                self.prepareMirrors(in: model)
                 self.prepareFlashers(in: model)
                            
                 let anchor = AnchorEntity(world: .zero)
@@ -384,62 +349,7 @@ final class VehicleDoorController: ObservableObject {
         }
     }
 
-    // MARK: - 后视镜折叠 / 转向灯
-
-    /// 把后视镜重新挂到“铰链 pivot”下，pivot 原点设在真实铰链位置。
-    /// 折叠时只旋转 pivot，镜子整体绕铰链转动。
-    private func prepareMirrors(in model: Entity) {
-        for mirror in CarMirror.allCases {
-            guard let node = model.findEntity(named: mirror.nodeName),
-                  let parent = node.parent else { continue }
-
-            mirrorEntities[mirror] = node
-            mirrorOriginalTransforms[mirror] = node.transform
-
-            // 计算 pivot：铰链的世界坐标 -> 转回 parent（左/右前门）的本地空间
-            let hingeWorld = mirror.hingeWorldPosition
-            let hingeInParent = parent.convert(position: hingeWorld, from: nil)
-
-            let mirrorLocalTransform = node.transform
-            
-            let pivot = Entity()
-            pivot.name = "\(mirror.nodeName)_pivot"
-            pivot.position = hingeInParent
-            parent.addChild(pivot)
-
-            // 显式把镜子挂到 pivot 下，保持"门本地坐标系下"的位置不变：
-            //   pivot 相对门 = hingeInParent
-            //   镜子相对 pivot = mirrorLocalTransform 平移 − hingeInParent
-            node.removeFromParent()
-            pivot.addChild(node)
-            node.transform = Transform(
-                scale: mirrorLocalTransform.scale,
-                rotation: mirrorLocalTransform.rotation,
-                translation: mirrorLocalTransform.translation - hingeInParent
-            )
-            mirrorOriginalTransforms[mirror] = node.transform
-
-            mirrorPivotEntities[mirror] = pivot
-        }
-    }
-
-    /// 折叠 / 展开后视镜
-    func setMirrors(folded: Bool, animated: Bool = true) {
-        guard isLoaded else { return }
-        mirrorsFolded = folded
-        for mirror in CarMirror.allCases {
-            guard let pivot = mirrorPivotEntities[mirror] else { continue }
-            let angle: Float = folded ? mirror.foldAngle : 0
-            let rotation = simd_quatf(angle: angle, axis: SIMD3<Float>(0, 1, 0))
-            var target = pivot.transform
-            target.rotation = rotation
-            if animated {
-                pivot.move(to: target, relativeTo: pivot.parent, duration: 0.5, timingFunction: .easeInOut)
-            } else {
-                pivot.transform = target
-            }
-        }
-    }
+    // MARK: - 后视镜转向灯
 
     /// 给左右后视镜上的转向灯装上“亮/灭”材质
     private func prepareFlashers(in model: Entity) {
