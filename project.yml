@@ -12,7 +12,15 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Sources
+      - path: Sources
+        excludes:
+          - "Resources/Studio.skybox"
+          - "Resources/Studio.skybox/**"
+      # 环境光照贴图必须以文件夹引用（folder reference）方式加入，Xcode 才会在构建时
+      # 把 .skybox 内的等距柱状投影图片编译成 EnvironmentResource。
+      - path: Sources/Resources/Studio.skybox
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.MyFirstiOSApp
