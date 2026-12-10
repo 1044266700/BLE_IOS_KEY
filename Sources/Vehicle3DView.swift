@@ -233,7 +233,7 @@ final class VehicleDoorController: ObservableObject {
         for sx: Float in [-1, 1] {
             for sy: Float in [-1, 1] {
                 for sz: Float in [-1, 1] {
-                    corners.append(half * SIMD3<Float>(sx, sy, sz))
+                    corners.append(center + half * SIMD3<Float>(sx, sy, sz))
                 }
             }
         }
