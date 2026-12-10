@@ -338,14 +338,19 @@ private struct VehicleStateItem: View {
     let tint: Color
 
     var body: some View {
-        VStack(spacing: 5) {
-            Label(title, systemImage: systemImage)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+        VStack(spacing: 6) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(tint)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(Color(red: 0.30, green: 0.33, blue: 0.38))
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
             Text(value)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -414,43 +419,6 @@ private struct VehicleHeroView: View {
                     .stroke(Color.white.opacity(0.65), lineWidth: 1)
             )
 
-            VStack(spacing: 9) {
-                HStack {
-                    Text("车门演示")
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Button(doors.openDoors.count == CarDoor.allCases.count ? "四门关闭" : "四门打开") {
-                        doors.setAll(
-                            open: doors.openDoors.count != CarDoor.allCases.count,
-                            animated: !reduceMotion
-                        )
-                    }
-                    .font(.caption.weight(.medium))
-                    .foregroundColor(Color(red: 0.16, green: 0.39, blue: 0.67))
-                    .disabled(!doors.isLoaded)
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(CarDoor.allCases) { door in
-                        let isOpen = doors.openDoors.contains(door)
-                        Button {
-                            doors.toggle(door, animated: !reduceMotion)
-                        } label: {
-                            Text(door.title)
-                                .font(.caption.weight(.medium))
-                                .frame(maxWidth: .infinity, minHeight: 34)
-                                .foregroundColor(isOpen ? .white : Color(red: 0.10, green: 0.12, blue: 0.15))
-                                .background(isOpen ? Color(red: 0.16, green: 0.39, blue: 0.67) : Color(.systemGray6))
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        }
-                        .disabled(!doors.isLoaded)
-                        .accessibilityLabel("\(door.title)车门")
-                        .accessibilityValue(isOpen ? "已打开" : "已关闭")
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
         }
         .onAppear {
             signalAnimating = isConnected
