@@ -7,7 +7,9 @@ struct ContentView: View {
     private let pageBackground = Color(red: 0.955, green: 0.961, blue: 0.969)
     private let primaryText = Color(red: 0.10, green: 0.12, blue: 0.15)
     private let accentBlue = Color(red: 0.16, green: 0.39, blue: 0.67)
-
+    // 比 .secondary 更深的辅助文字色，白底上读得更清楚
+    private let secondaryText = Color(red: 0.32, green: 0.35, blue: 0.42)
+    
     var body: some View {
         ZStack {
             pageBackground.ignoresSafeArea()
@@ -39,11 +41,11 @@ struct ContentView: View {
                     .foregroundColor(primaryText)
                 HStack(spacing: 5) {
                     Circle()
-                        .fill(bluetooth.isAuthenticated ? Color.green : Color.gray)
+                        .fill(bluetooth.isAuthenticated ? Color.green : Color(red: 0.45, green: 0.50, blue: 0.58))
                         .frame(width: 6, height: 6)
                     Text(bluetooth.isAuthenticated ? "车辆状态已同步" : "等待车辆状态同步")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(secondaryText)
                 }
             }
 
@@ -73,20 +75,22 @@ struct ContentView: View {
                         .foregroundColor(primaryText)
                     Text("智能蓝牙车辆钥匙")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(secondaryText)
                 }
 
                 Spacer()
 
-                Label(
-                    bluetooth.isConnected ? "已连接" : "未连接",
-                    systemImage: bluetooth.isConnected ? "bluetooth" : "antenna.radiowaves.left.and.right.slash"
-                )
-                .font(.caption.weight(.medium))
-                .foregroundColor(bluetooth.isConnected ? accentBlue : .secondary)
+                HStack(spacing: 5) {
+                    Image(systemName: bluetooth.isConnected
+                        ? "bluetooth"
+                        : "antenna.radiowaves.left.and.right.slash")
+                    Text(bluetooth.isConnected ? "已连接" : "未连接")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundColor(bluetooth.isConnected ? accentBlue : secondaryText)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 7)
-                .background(bluetooth.isConnected ? accentBlue.opacity(0.09) : Color(.systemGray6))
+                .background(bluetooth.isConnected ? accentBlue.opacity(0.12) : Color(.systemGray6))
                 .clipShape(Capsule())
             }
             .padding(.horizontal, 20)
@@ -113,7 +117,7 @@ struct ContentView: View {
                     systemImage: bluetooth.isNearStable ? "location.fill" : "location",
                     title: "近场检测",
                     value: bluetooth.isNearStable ? "信号稳定" : "等待稳定",
-                    tint: bluetooth.isNearStable ? accentBlue : .secondary
+                    tint: bluetooth.isNearStable ? accentBlue : secondaryText
                 )
 
                 stateDivider
@@ -206,7 +210,7 @@ struct ContentView: View {
                         .foregroundColor(primaryText)
                     Text(bluetooth.statusText)
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -216,10 +220,16 @@ struct ContentView: View {
             Divider()
 
             HStack {
-                Label("实时信号", systemImage: "antenna.radiowaves.left.and.right")
+                HStack(spacing: 5) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .foregroundColor(accentBlue)
+                    Text("实时信号")
+                        .foregroundColor(primaryText)
+                }
                 Spacer()
                 Text(bluetooth.filteredRSSI.map { "\($0) dBm" } ?? "--")
-                    .foregroundColor(.secondary)
+                    .foregroundColor(primaryText)
+                    .fontWeight(.semibold)
             }
             .font(.caption)
             .padding(.vertical, 13)
@@ -248,8 +258,12 @@ struct ContentView: View {
     }
 
     private func calibrationNotice(_ text: String, systemImage: String, tint: Color) -> some View {
-        Label(text, systemImage: systemImage)
-            .font(.caption)
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.caption.weight(.semibold))
+            Text(text)
+                .font(.caption)
+        }
             .foregroundColor(tint)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 12)
@@ -267,10 +281,10 @@ struct ContentView: View {
                         bluetooth.startScan()
                     }
                 }) {
-                    Label(
-                        bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接",
-                        systemImage: bluetooth.autoConnectEnabled ? "pause" : "play"
-                    )
+                    HStack(spacing: 6) {
+                        Image(systemName: bluetooth.autoConnectEnabled ? "pause" : "play")
+                        Text(bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接")
+                    }
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(UtilityButtonStyle(tint: bluetooth.autoConnectEnabled ? .red : accentBlue))
@@ -303,7 +317,7 @@ struct ContentView: View {
             Spacer()
             Text(subtitle)
                 .font(.caption2)
-                .foregroundColor(.secondary)
+                .foregroundColor(secondaryText)
                 .multilineTextAlignment(.trailing)
         }
         .padding(.horizontal, 2)
@@ -325,7 +339,7 @@ struct ContentView: View {
                 }
             }
         }
-        .font(.caption.weight(.medium))
+        .font(.caption.weight(.semibold))
         .foregroundColor(accentBlue)
         .padding(.top, 1)
     }
