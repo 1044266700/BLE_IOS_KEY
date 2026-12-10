@@ -53,7 +53,11 @@ final class VehicleDoorController: ObservableObject {
     private var loadCancellable: AnyCancellable?
     private var isLoading = false
     private var lastFitSize: CGSize = .zero
-
+    // 相机拟合结果，用于开门时动态后拉、关门时推回。
+    private var cameraDirection: SIMD3<Float>?
+    private var cameraLookPoint: SIMD3<Float>?
+    private var baseCameraDistance: Float = 0
+    
     func attach(to sceneView: ARView) {
         let isNewScene = self.sceneView !== sceneView
         self.sceneView = sceneView
@@ -92,6 +96,7 @@ final class VehicleDoorController: ObservableObject {
         } else {
             openDoors.remove(door)
         }
+        updateCameraPullback(animated: true)
     }
 
     func setAll(open: Bool, animated: Bool) {
@@ -100,6 +105,25 @@ final class VehicleDoorController: ObservableObject {
             animate(door, open: open, animated: animated)
         }
         openDoors = open ? Set(CarDoor.allCases) : []
+        updateCameraPullback(animated: animated)
+    }
+
+    /// 开门后车身横向约变为 1.8 倍，按几何拟合结果相机需后拉约 1.24 倍才能装下四门。
+    private func updateCameraPullback(animated: Bool) {
+        guard let camera = camera,
+              let direction = cameraDirection,
+              let lookPoint = cameraLookPoint,
+              baseCameraDistance > 0 else { return }
+        let anyOpen = !openDoors.isEmpty
+        let targetDistance = baseCameraDistance * (anyOpen ? 1.24 : 1.0)
+        let position = lookPoint + direction * targetDistance
+        if animated {
+            var target = camera.transform
+            target.translation = position
+            camera.move(to: target, relativeTo: nil, duration: 0.6, timingFunction: .easeInOut)
+        } else {
+            camera.look(at: lookPoint, from: position, relativeTo: nil)
+        }
     }
 
     private func loadModelIfNeeded() {
@@ -186,38 +210,79 @@ final class VehicleDoorController: ObservableObject {
         // 车身右侧 = 车头 × 上。相机放在右前方时，车头在画面里朝右，与参考图一致。
         let sideAxis = simd_normalize(simd_cross(longAxis, SIMD3<Float>(0, 1, 0)))
     
-        // 参考图机位：离车头 42° （前脸与侧面投影比约 1:2.4，与参考图一致）、
-        // 仰角 15° 的右前 3/4 视角。实测该角度下车辆横向占画面约 97%、纵向约 80%。
+        // 参考图机位：离车头 42°（能同时看到前脸与侧面）、仰角 15° 的右前 3/4 视角。
         let azimuth: Float = 42 * .pi / 180
         let elevation: Float = 15 * .pi / 180
         var direction = (longAxis * cos(azimuth) + sideAxis * sin(azimuth)) * cos(elevation)
         direction.y = sin(elevation)
         direction = simd_normalize(direction)
 
-        // 相机基向量，用于把包围盒半尺寸投影到屏幕横/纵/景深方向。
+        // 相机基向量，用于把包围盒角点投影到屏幕横/纵/景深方向。
         let forward = -direction
         let screenRight = simd_normalize(simd_cross(forward, SIMD3<Float>(0, 1, 0)))
         let screenUp = simd_normalize(simd_cross(screenRight, forward))
 
-        func projectedHalfExtent(_ axis: SIMD3<Float>) -> Float {
-            abs(axis.x) * half.x + abs(axis.y) * half.y + abs(axis.z) * half.z
-        }
-        let extentRight = projectedHalfExtent(screenRight)
-        let extentUp = projectedHalfExtent(screenUp)
-        let depthHalf = projectedHalfExtent(forward)
-
         let halfVerticalFOV = Float(camera.camera.fieldOfViewInDegrees) * .pi / 360
         let aspect = Float(max(viewSize.width, 1) / max(viewSize.height, 1))
-        let halfHorizontalFOV = atan(tan(halfVerticalFOV) * aspect)
-
-        // 让包围盒刚好落在视锥内的最小距离，再留 4% 边距 （兼顾开门动画不越界）。
-        let distanceForWidth = depthHalf + extentRight / tan(halfHorizontalFOV)
-        let distanceForHeight = depthHalf + extentUp / tan(halfVerticalFOV)
-        let distance = max(distanceForWidth, distanceForHeight) * 1.04
+        let tanV = tan(halfVerticalFOV)
+        let tanH = tanV * aspect
+        guard aspect > 0, tanV > 0, tanH > 0 else { return }
+    
+        // 包围盒 8 个角点（相对中心）。
+        var corners: [SIMD3<Float>] = []
+        for sx: Float in [-1, 1] {
+            for sy: Float in [-1, 1] {
+                for sz: Float in [-1, 1] {
+                    corners.append(half * SIMD3<Float>(sx, sy, sz))
+                }
+            }
+        }
+    
+        // 透视投影下近端角点会偏大、远端偏小，单纯按单点算距离会让车偏小、偏一侧。
+        // 这里迭代求“相机距离 + 注视点”：让 8 个角点在画面中的投影跨度铺满 fill，
+        // 并把投影中心对正画面中心。0.97 表示车身宽度约占画面 97%，近乎贴边。
+        let fill: Float = 0.97
+        var lookPoint = center
+        var distance: Float = max(bounds.extents.z, 1)
+        for _ in 0..<8 {
+            var minX = Float.greatestFiniteMagnitude, maxX = -Float.greatestFiniteMagnitude
+            var minY = Float.greatestFiniteMagnitude, maxY = -Float.greatestFiniteMagnitude
+            for corner in corners {
+                let rel = corner - lookPoint
+                let depth = distance + simd_dot(rel, forward)
+                guard depth > 0.001 else { continue }
+                let px = simd_dot(rel, screenRight) / (depth * tanH)
+                let py = simd_dot(rel, screenUp) / (depth * tanV)
+                minX = min(minX, px); maxX = max(maxX, px)
+                minY = min(minY, py); maxY = max(maxY, py)
+            }
+            guard minX.isFinite, maxX.isFinite, minY.isFinite, maxY.isFinite else { break }
+            let centerX = (minX + maxX) / 2
+            let centerY = (minY + maxY) / 2
+            let span = max(maxX - minX, maxY - minY)
+            guard span > 0 else { break }
+            // 投影跨度与距离近似成反比，按 span/(2*fill) 缩放距离。
+            let newDistance = distance * span / (2 * fill)
+            distance = max(newDistance, 0.1)
+            // 把投影中心偏移量换算回世界空间，移动注视点使其回到画面中心。
+            lookPoint += screenRight * (centerX * distance * tanH)
+                       + screenUp * (centerY * distance * tanV)
+        }
         lastFitSize = viewSize
 
-        let position = center + direction * distance
-        camera.look(at: center, from: position, relativeTo: nil)
+        let position = lookPoint + direction * distance
+        camera.look(at: lookPoint, from: position, relativeTo: nil)
+
+        // 记录基础机位，供开门时动态后拉使用。
+        cameraDirection = direction
+        cameraLookPoint = lookPoint
+        baseCameraDistance = distance
+        updateCameraPullback(animated: false)
+
+        #if DEBUG
+        print("[Car3D] fit view=\(Int(viewSize.width))x\(Int(viewSize.height)) " +
+              "bounds=\(bounds.extents) distance=\(distance) look=\(lookPoint)")
+        #endif
     }
 
     /// 前后车门包围盒中心的连线方向即为车头朝向。
@@ -286,7 +351,10 @@ struct VehicleSceneView: UIViewRepresentable {
         // 机位与距离都会在模型加载后按真实包围盒重新计算，这里只放一个占位。
         // 视场角偏窄，接近参考图的中长焦车辆摄影效果，透视畸变更小。
         camera.camera.fieldOfViewInDegrees = 32
-
+        // 显式指定按垂直方向计算 FOV（该 API 仅 iOS 18+ 可用；默认也是垂直，低版本不受影响）。
+        if #available(iOS 18.0, *) {
+            camera.camera.fieldOfViewOrientation = .vertical
+        }
         let cameraAnchor = AnchorEntity(world: .zero)
         cameraAnchor.addChild(camera)
         sceneView.scene.addAnchor(cameraAnchor)
