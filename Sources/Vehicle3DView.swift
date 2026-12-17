@@ -246,6 +246,7 @@ final class VehicleDoorController: ObservableObject {
                 self.prepareFlashers(in: model)
                            
                 let anchor = AnchorEntity(world: .zero)
+                self.addGroundShadow(to: anchor, model: model)
                 anchor.addChild(model)
                            
                 // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
@@ -282,6 +283,46 @@ final class VehicleDoorController: ObservableObject {
         )
     }            
 
+    /// 参考图阴影作为透明材质放入三维场景，随相机产生正确的地面透视。
+    private func addGroundShadow(to anchor: AnchorEntity, model: Entity) {
+        guard let image = UIImage(named: "CarGroundShadow")?.cgImage else { return }
+    
+        do {
+            let texture = try TextureResource.generate(
+                from: image,
+                options: .init(semantic: .color)
+            )
+            var material = UnlitMaterial(texture: texture)
+            material.blending = .transparent(opacity: 1.0)
+            material.opacityThreshold = 0.0
+            material.readsDepth = true
+            material.writesDepth = false
+    
+            let bounds = model.visualBounds(relativeTo: nil)
+            let size = bounds.extents
+            // 该模型车头为 +Z：贴图长边沿车身纵向，短边适当覆盖两侧地面。
+            let shadow = ModelEntity(
+                mesh: .generatePlane(width: size.z * 1.28, depth: size.x * 1.65),
+                materials: [material]
+            )
+            shadow.name = "ShowroomGroundShadow"
+            shadow.position = [
+                bounds.center.x,
+                bounds.center.y - size.y / 2 + 0.008,
+                bounds.center.z
+            ]
+            shadow.transform.rotation = simd_quatf(
+                angle: -.pi / 2,
+                axis: SIMD3<Float>(0, 1, 0)
+            )
+            anchor.addChild(shadow)
+        } catch {
+            #if DEBUG
+            print("[Car3D] ground shadow texture failed: \(error.localizedDescription)")
+            #endif
+        }
+    }
+    
     private func prepareLights(in model: Entity) {
         for light in CarLight.all {
             guard let node = model.findEntity(named: light.nodeName) else { continue }
