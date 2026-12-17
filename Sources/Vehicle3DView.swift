@@ -262,27 +262,6 @@ final class VehicleDoorController: ObservableObject {
                 fillLight.position = [3.0, 2.0, -2.0]
                 fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
                 anchor.addChild(fillLight)
-
-                // 半透明白色受光地面承接真实车身投影，同时透出底层渐变背景。
-                let modelBounds = model.visualBounds(relativeTo: nil)
-                let groundMaterial = SimpleMaterial(
-                    color: UIColor.white.withAlphaComponent(0.24),
-                    roughness: 1.0,
-                    isMetallic: false
-                )
-                let ground = ModelEntity(
-                    mesh: .generatePlane(
-                        width: max(modelBounds.extents.x * 1.5, 1),
-                        depth: max(modelBounds.extents.z * 1.5, 1)
-                    ),
-                    materials: [groundMaterial]
-                )
-                ground.position = [
-                    modelBounds.center.x,
-                    modelBounds.min.y - max(modelBounds.extents.y * 0.003, 0.002),
-                    modelBounds.center.z
-                ]
-                anchor.addChild(ground)
                            
                 sceneView.scene.addAnchor(anchor)
                 self.modelAnchor = anchor
