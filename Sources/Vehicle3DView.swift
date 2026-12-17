@@ -251,7 +251,7 @@ final class VehicleDoorController: ObservableObject {
                            
                 // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
                 let keyLight = DirectionalLight()
-                keyLight.light.intensity = 1500
+                keyLight.light.intensity = 700
                 keyLight.components.set(DirectionalLightComponent.Shadow())
                 keyLight.position = [-2.5, 4.0, 3.0]
                 keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
@@ -259,7 +259,7 @@ final class VehicleDoorController: ObservableObject {
             
                 // 对侧补光，避免车身暗部完全死黑，保留车身线条。
                 let fillLight = DirectionalLight()
-                fillLight.light.intensity = 700
+                fillLight.light.intensity = 450
                 fillLight.position = [3.0, 2.0, -2.0]
                 fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
                 anchor.addChild(fillLight)
@@ -296,10 +296,9 @@ final class VehicleDoorController: ObservableObject {
             ]
         
             let mesh = MeshResource.generateSphere(radius: 1)
-            let material = SimpleMaterial(
-                color: UIColor(white: 0.02, alpha: 0.014),
-                isMetallic: false
-            )
+            // 无光照材质只显示半透明黑色，不再反射主光形成白色亮面。
+            var material = UnlitMaterial(color: UIColor(white: 0.01, alpha: 0.018))
+            material.blending = .transparent(opacity: 1.0)
             let layerCount = 24
     
             for index in 0..<layerCount {
@@ -603,7 +602,7 @@ struct VehicleSceneView: UIViewRepresentable {
         sceneView.isOpaque = false
         sceneView.isUserInteractionEnabled = false
         sceneView.environment.background = .color(.clear)
-        sceneView.environment.lighting.intensityExponent = 1.2
+        sceneView.environment.lighting.intensityExponent = -0.4
 
         let camera = PerspectiveCamera()
         // 机位与距离都会在模型加载后按真实包围盒重新计算，这里只放一个占位。
