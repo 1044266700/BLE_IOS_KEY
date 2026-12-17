@@ -404,6 +404,31 @@ private struct VehicleHeroView: View {
                     startRadius: 12,
                     endRadius: 190
                 )
+
+                // 无实体地面的多层软阴影：环境投影、车底暗部和轮胎接触层逐渐收拢。
+                Ellipse()
+                    .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.15))
+                    .frame(width: 280, height: 42)
+                    .blur(radius: 16)
+                    .offset(x: 4, y: 68)
+
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [.clear, .black.opacity(0.16), .black.opacity(0.16), .clear],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(width: 225, height: 14)
+                    .blur(radius: 6)
+                    .offset(x: 12, y: 70)
+
+                Ellipse()
+                    .fill(Color.black.opacity(0.10))
+                    .frame(width: 150, height: 12)
+                    .blur(radius: 4)
+                    .offset(x: 18, y: 72)
                 
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
