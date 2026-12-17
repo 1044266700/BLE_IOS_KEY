@@ -389,11 +389,20 @@ private struct VehicleHeroView: View {
         VStack(spacing: 10) {
             ZStack {
                 LinearGradient(
-                    colors: [Color(red: 0.94, green: 0.95, blue: 0.97), Color.white],
+                    .init(color: Color(red: 0.76, green: 0.82, blue: 0.88), location: 0),
+                    .init(color: Color(red: 0.91, green: 0.94, blue: 0.97), location: 0.48),
+                    .init(color: .white, location: 1),
                     startPoint: .top,
                     endPoint: .bottom
                 )
-
+                // 中央柔光让车身与背景形成明暗层次，底部则自然融入白色卡片。
+                RadialGradient(
+                    colors: [.white.opacity(0.72), .white.opacity(0)],
+                    center: .center,
+                    startRadius: 12,
+                    endRadius: 190
+                )
+                
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
                         Ellipse()
