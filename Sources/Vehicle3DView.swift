@@ -292,11 +292,10 @@ final class VehicleDoorController: ObservableObject {
                 from: image,
                 options: .init(semantic: .color)
             )
-            var material = UnlitMaterial(texture: texture)
+            var material = UnlitMaterial()
+            material.baseColor = .init(tint: .white, texture: .init(texture))
             material.blending = .transparent(opacity: 1.0)
             material.opacityThreshold = 0.0
-            material.readsDepth = true
-            material.writesDepth = false
     
             let bounds = model.visualBounds(relativeTo: nil)
             let size = bounds.extents
