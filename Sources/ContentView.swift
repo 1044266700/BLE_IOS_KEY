@@ -390,8 +390,8 @@ private struct VehicleHeroView: View {
             ZStack {
                 LinearGradient(
                     stops: [
-                        .init(color: Color(red: 0.76, green: 0.82, blue: 0.88), location: 0),
-                        .init(color: Color(red: 0.91, green: 0.94, blue: 0.97), location: 0.48),
+                        .init(color: Color(red: 0.65, green: 0.72, blue: 0.79), location: 0),
+                        .init(color: Color(red: 0.88, green: 0.91, blue: 0.94), location: 0.52),
                         .init(color: .white, location: 1)
                     ],
                     startPoint: .top,
@@ -399,36 +399,38 @@ private struct VehicleHeroView: View {
                 )
                 // 中央柔光让车身与背景形成明暗层次，底部则自然融入白色卡片。
                 RadialGradient(
-                    colors: [.white.opacity(0.72), .white.opacity(0)],
+                    colors: [.white.opacity(0.50), .white.opacity(0)],
                     center: .center,
                     startRadius: 12,
                     endRadius: 190
                 )
 
-                // 无实体地面的多层软阴影：环境投影、车底暗部和轮胎接触层逐渐收拢。
+                ShowroomStarField()
+                
+                // 按参考图组织阴影：外围扩散、车底收拢，前端接触阴影略深。
                 Ellipse()
-                    .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.15))
-                    .frame(width: 280, height: 42)
-                    .blur(radius: 16)
-                    .offset(x: 4, y: 68)
+                    .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.18))
+                    .frame(width: 290, height: 46)
+                    .blur(radius: 15)
+                    .offset(x: 5, y: 69)
 
                 Capsule()
                     .fill(
                         LinearGradient(
-                            colors: [.clear, .black.opacity(0.16), .black.opacity(0.16), .clear],
+                            colors: [.clear, .black.opacity(0.20), .black.opacity(0.22), .clear],
                             startPoint: .leading,
                             endPoint: .trailing
                         )
                     )
-                    .frame(width: 225, height: 14)
+                    .frame(width: 235, height: 15)
                     .blur(radius: 6)
-                    .offset(x: 12, y: 70)
+                    .offset(x: 12, y: 71)
 
                 Ellipse()
-                    .fill(Color.black.opacity(0.10))
-                    .frame(width: 150, height: 12)
+                    .fill(Color.black.opacity(0.12))
+                    .frame(width: 155, height: 12)
                     .blur(radius: 4)
-                    .offset(x: 18, y: 72)
+                    .offset(x: 24, y: 73)
                 
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
@@ -493,6 +495,70 @@ private struct VehicleHeroView: View {
                 doors.setLights(on: isUnlocked, animated: false)
             }
         }
+    }
+}
+
+private struct ThreePointStarShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2
+        let innerRadius = radius * 0.17
+        let angles: [CGFloat] = [-90, -30, 30, 90, 150, 210]
+
+        var path = Path()
+        for (index, angle) in angles.enumerated() {
+            let radians = angle * .pi / 180
+            let length = index.isMultiple(of: 2) ? radius : innerRadius
+            let point = CGPoint(
+                x: center.x + cos(radians) * length,
+                y: center.y + sin(radians) * length
+            )
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct ShowroomStarField: View {
+    private struct Placement: Identifiable {
+        let id: Int
+        let x: CGFloat
+        let y: CGFloat
+        let size: CGFloat
+        let opacity: Double
+    }
+
+    private let placements = [
+        Placement(id: 0, x: 0.09, y: 0.23, size: 21, opacity: 0.48),
+        Placement(id: 1, x: 0.29, y: 0.08, size: 23, opacity: 0.52),
+        Placement(id: 2, x: 0.54, y: 0.08, size: 24, opacity: 0.50),
+        Placement(id: 3, x: 0.72, y: 0.17, size: 22, opacity: 0.46),
+        Placement(id: 4, x: 0.90, y: 0.24, size: 20, opacity: 0.44)
+    ]
+
+    var body: some View {
+        GeometryReader { proxy in
+            ForEach(placements) { placement in
+                ThreePointStarShape()
+                    .fill(Color.white.opacity(placement.opacity))
+                    .overlay(
+                        ThreePointStarShape()
+                            .stroke(Color.white.opacity(0.24), lineWidth: 0.6)
+                    )
+                    .frame(width: placement.size, height: placement.size)
+                    .shadow(color: .white.opacity(0.75), radius: 4)
+                    .position(
+                        x: proxy.size.width * placement.x,
+                        y: proxy.size.height * placement.y
+                    )
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
