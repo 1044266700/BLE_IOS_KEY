@@ -293,7 +293,7 @@ final class VehicleDoorController: ObservableObject {
                 options: .init(semantic: .color)
             )
             var material = UnlitMaterial()
-            material.baseColor = .init(tint: .white, texture: .init(texture))
+            material.baseColor = .texture(texture)
             material.blending = .transparent(opacity: 1.0)
             material.opacityThreshold = 0.0
     
