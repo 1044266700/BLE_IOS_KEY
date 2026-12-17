@@ -295,7 +295,7 @@ final class VehicleDoorController: ObservableObject {
                 bounds.center.z + size.z * 0.04
             ]
         
-            let mesh = MeshResource.generateCylinder(height: 0.001, radius: 1)
+            let mesh = MeshResource.generateSphere(radius: 1)
             let material = SimpleMaterial(
                 color: UIColor(white: 0.02, alpha: 0.014),
                 isMetallic: false
@@ -308,7 +308,7 @@ final class VehicleDoorController: ObservableObject {
                 let layer = ModelEntity(mesh: mesh, materials: [material])
                 layer.scale = [
                     size.x * 0.76 * scale,
-                    1,
+                    0.001,
                     size.z * 0.62 * scale
                 ]
                 // 微小高度差避免共面闪烁，叠加深色由内向外逐渐减弱。
