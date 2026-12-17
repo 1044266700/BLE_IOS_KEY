@@ -283,43 +283,40 @@ final class VehicleDoorController: ObservableObject {
         )
     }            
 
-    /// 参考图阴影作为透明材质放入三维场景，随相机产生正确的地面透视。
+    /// 多层半透明椭圆在车底形成连续软阴影，不依赖透明纹理。
     private func addGroundShadow(to anchor: AnchorEntity, model: Entity) {
-        guard let image = UIImage(named: "CarGroundShadow")?.cgImage else { return }
-    
-        do {
-            let texture = try TextureResource.generate(
-                from: image,
-                options: .init(semantic: .color)
-            )
-            var material = UnlitMaterial()
-            material.baseColor = .texture(texture)
-            material.blending = .transparent(opacity: 1.0)
-            material.opacityThreshold = 0.0
-    
             let bounds = model.visualBounds(relativeTo: nil)
             let size = bounds.extents
-            // 该模型车头为 +Z：贴图长边沿车身纵向，短边适当覆盖两侧地面。
-            let shadow = ModelEntity(
-                mesh: .generatePlane(width: size.z * 1.28, depth: size.x * 1.65),
-                materials: [material]
-            )
-            shadow.name = "ShowroomGroundShadow"
-            shadow.position = [
+            let shadowRoot = Entity()
+            shadowRoot.name = "ShowroomGroundShadow"
+            shadowRoot.position = [
                 bounds.center.x,
-                bounds.center.y - size.y / 2 + 0.008,
-                bounds.center.z
+                bounds.center.y - size.y / 2 + 0.006,
+                bounds.center.z + size.z * 0.04
             ]
-            shadow.transform.rotation = simd_quatf(
-                angle: -.pi / 2,
-                axis: SIMD3<Float>(0, 1, 0)
+        
+            let mesh = MeshResource.generateCylinder(height: 0.001, radius: 1)
+            let material = SimpleMaterial(
+                color: UIColor(white: 0.02, alpha: 0.014),
+                isMetallic: false
             )
-            anchor.addChild(shadow)
-        } catch {
-            #if DEBUG
-            print("[Car3D] ground shadow texture failed: \(error.localizedDescription)")
-            #endif
-        }
+            let layerCount = 24
+    
+            for index in 0..<layerCount {
+                let progress = Float(index) / Float(layerCount - 1)
+                let scale = 1.0 - progress * 0.70
+                let layer = ModelEntity(mesh: mesh, materials: [material])
+                layer.scale = [
+                    size.x * 0.76 * scale,
+                    1,
+                    size.z * 0.62 * scale
+                ]
+                // 微小高度差避免共面闪烁，叠加深色由内向外逐渐减弱。
+                layer.position.y = Float(index) * 0.0002
+                shadowRoot.addChild(layer)
+            }
+    
+            anchor.addChild(shadowRoot)
     }
     
     private func prepareLights(in model: Entity) {
