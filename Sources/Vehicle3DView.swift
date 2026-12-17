@@ -250,17 +250,36 @@ final class VehicleDoorController: ObservableObject {
                            
                 // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
                 let keyLight = DirectionalLight()
-                keyLight.light.intensity = 1800
+                keyLight.light.intensity = 1500
+                keyLight.shadow = DirectionalLight.Shadow()
                 keyLight.position = [-2.5, 4.0, 3.0]
                 keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
                 anchor.addChild(keyLight)
             
                 // 对侧补光，避免车身暗部完全死黑，保留车身线条。
                 let fillLight = DirectionalLight()
-                fillLight.light.intensity = 600
+                fillLight.light.intensity = 700
                 fillLight.position = [3.0, 2.0, -2.0]
                 fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
                 anchor.addChild(fillLight)
+
+                // 透明地面只承接车身投影，保留 SwiftUI 渐变作为场景背景。
+                let modelBounds = model.visualBounds(relativeTo: nil)
+                var shadowMaterial = ShadowMaterial()
+                shadowMaterial.color = UIColor.black.withAlphaComponent(0.24)
+                let ground = ModelEntity(
+                    mesh: .generatePlane(
+                        width: max(modelBounds.extents.x * 1.35, 1),
+                        depth: max(modelBounds.extents.z * 1.35, 1)
+                    ),
+                    materials: [shadowMaterial]
+                )
+                ground.position = [
+                    modelBounds.center.x,
+                    modelBounds.min.y - max(modelBounds.extents.y * 0.003, 0.002),
+                    modelBounds.center.z
+                ]
+                anchor.addChild(ground)
 
                 sceneView.scene.addAnchor(anchor)
                 self.modelAnchor = anchor
