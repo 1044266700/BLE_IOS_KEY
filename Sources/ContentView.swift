@@ -397,7 +397,6 @@ private struct VehicleHeroView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                // 中央柔光让车身与背景形成明暗层次，底部则自然融入白色卡片。
                 RadialGradient(
                     colors: [.white.opacity(0.50), .white.opacity(0)],
                     center: .center,
@@ -406,31 +405,6 @@ private struct VehicleHeroView: View {
                 )
 
                 ShowroomStarField()
-                
-                // 按参考图组织阴影：外围扩散、车底收拢，前端接触阴影略深。
-                Ellipse()
-                    .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.18))
-                    .frame(width: 290, height: 46)
-                    .blur(radius: 15)
-                    .offset(x: 5, y: 69)
-
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [.clear, .black.opacity(0.20), .black.opacity(0.22), .clear],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .frame(width: 235, height: 15)
-                    .blur(radius: 6)
-                    .offset(x: 12, y: 71)
-
-                Ellipse()
-                    .fill(Color.black.opacity(0.12))
-                    .frame(width: 155, height: 12)
-                    .blur(radius: 4)
-                    .offset(x: 24, y: 73)
                 
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
@@ -454,6 +428,35 @@ private struct VehicleHeroView: View {
 
                 VehicleSceneView(controller: doors)
 
+                // 放在车辆渲染层之上，通过正片叠底直接形成可见的车底柔影。
+                Group {
+                    Ellipse()
+                        .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.24))
+                        .frame(width: 310, height: 52)
+                        .blur(radius: 13)
+                        .offset(x: 5, y: 78)
+
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [.clear, .black.opacity(0.28), .black.opacity(0.30), .clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 245, height: 17)
+                        .blur(radius: 5)
+                        .offset(x: 12, y: 81)
+
+                    Ellipse()
+                        .fill(Color.black.opacity(0.18))
+                        .frame(width: 165, height: 13)
+                        .blur(radius: 3)
+                        .offset(x: 24, y: 83)
+                }
+                .blendMode(.multiply)
+                .allowsHitTesting(false)
+                
                 if let errorMessage = doors.errorMessage {
                     Text(errorMessage)
                         .font(.caption)
@@ -534,11 +537,13 @@ private struct ShowroomStarField: View {
     }
 
     private let placements = [
-        Placement(id: 0, x: 0.09, y: 0.23, size: 21, opacity: 0.48),
-        Placement(id: 1, x: 0.29, y: 0.08, size: 23, opacity: 0.52),
-        Placement(id: 2, x: 0.54, y: 0.08, size: 24, opacity: 0.50),
-        Placement(id: 3, x: 0.72, y: 0.17, size: 22, opacity: 0.46),
-        Placement(id: 4, x: 0.90, y: 0.24, size: 20, opacity: 0.44)
+        Placement(id: 0, x: 0.08, y: 0.22, size: 16, opacity: 0.46),
+        Placement(id: 1, x: 0.26, y: 0.08, size: 17, opacity: 0.50),
+        Placement(id: 2, x: 0.50, y: 0.07, size: 18, opacity: 0.48),
+        Placement(id: 3, x: 0.72, y: 0.13, size: 16, opacity: 0.44),
+        Placement(id: 4, x: 0.91, y: 0.23, size: 15, opacity: 0.42),
+        Placement(id: 5, x: 0.15, y: 0.48, size: 14, opacity: 0.30),
+        Placement(id: 6, x: 0.84, y: 0.45, size: 14, opacity: 0.28)
     ]
 
     var body: some View {
