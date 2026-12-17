@@ -251,6 +251,7 @@ final class VehicleDoorController: ObservableObject {
                 // 主光与相机同侧（车身右前），照亮镜头可见的车身侧面与前脸。
                 let keyLight = DirectionalLight()
                 keyLight.light.intensity = 1500
+                keyLight.components.set(DirectionalLightComponent.Shadow())
                 keyLight.position = [-2.5, 4.0, 3.0]
                 keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
                 anchor.addChild(keyLight)
@@ -262,6 +263,27 @@ final class VehicleDoorController: ObservableObject {
                 fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
                 anchor.addChild(fillLight)
 
+                // 半透明白色受光地面承接真实车身投影，同时透出底层渐变背景。
+                let modelBounds = model.visualBounds(relativeTo: nil)
+                let groundMaterial = SimpleMaterial(
+                    color: UIColor.white.withAlphaComponent(0.24),
+                    roughness: 1.0,
+                    isMetallic: false
+                )
+                let ground = ModelEntity(
+                    mesh: .generatePlane(
+                        width: max(modelBounds.extents.x * 1.5, 1),
+                        depth: max(modelBounds.extents.z * 1.5, 1)
+                    ),
+                    materials: [groundMaterial]
+                )
+                ground.position = [
+                    modelBounds.center.x,
+                    modelBounds.min.y - max(modelBounds.extents.y * 0.003, 0.002),
+                    modelBounds.center.z
+                ]
+                anchor.addChild(ground)
+                           
                 sceneView.scene.addAnchor(anchor)
                 self.modelAnchor = anchor
                 self.loadedModel = model
