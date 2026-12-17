@@ -389,9 +389,11 @@ private struct VehicleHeroView: View {
         VStack(spacing: 10) {
             ZStack {
                 LinearGradient(
-                    .init(color: Color(red: 0.76, green: 0.82, blue: 0.88), location: 0),
-                    .init(color: Color(red: 0.91, green: 0.94, blue: 0.97), location: 0.48),
-                    .init(color: .white, location: 1),
+                    stops: [
+                        .init(color: Color(red: 0.76, green: 0.82, blue: 0.88), location: 0),
+                        .init(color: Color(red: 0.91, green: 0.94, blue: 0.97), location: 0.48),
+                        .init(color: .white, location: 1)
+                    ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
