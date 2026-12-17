@@ -427,35 +427,6 @@ private struct VehicleHeroView: View {
                 }
 
                 VehicleSceneView(controller: doors)
-
-                // 放在车辆渲染层之上，通过正片叠底直接形成可见的车底柔影。
-                Group {
-                    Ellipse()
-                        .fill(Color(red: 0.10, green: 0.14, blue: 0.20).opacity(0.24))
-                        .frame(width: 310, height: 52)
-                        .blur(radius: 13)
-                        .offset(x: 5, y: 78)
-
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [.clear, .black.opacity(0.28), .black.opacity(0.30), .clear],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                        .frame(width: 245, height: 17)
-                        .blur(radius: 5)
-                        .offset(x: 12, y: 81)
-
-                    Ellipse()
-                        .fill(Color.black.opacity(0.18))
-                        .frame(width: 165, height: 13)
-                        .blur(radius: 3)
-                        .offset(x: 24, y: 83)
-                }
-                .blendMode(.multiply)
-                .allowsHitTesting(false)
                 
                 if let errorMessage = doors.errorMessage {
                     Text(errorMessage)
