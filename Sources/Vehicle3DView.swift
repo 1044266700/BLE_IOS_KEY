@@ -244,6 +244,7 @@ final class VehicleDoorController: ObservableObject {
                 // 收集车灯节点，预先生成"亮/灭"两套材质，运行时只做切换。
                 self.prepareLights(in: model)
                 self.prepareFlashers(in: model)
+                self.prepareExteriorMaterials(in: model)
                            
                 let anchor = AnchorEntity(world: .zero)
                 self.addGroundShadow(to: anchor, model: model)
@@ -256,14 +257,14 @@ final class VehicleDoorController: ObservableObject {
                 keyLight.position = [-2.5, 4.0, 3.0]
                 keyLight.look(at: [0, 0.6, 0], from: keyLight.position, relativeTo: nil)
                 anchor.addChild(keyLight)
-            
+
                 // 对侧补光，避免车身暗部完全死黑，保留车身线条。
                 let fillLight = DirectionalLight()
                 fillLight.light.intensity = 450
                 fillLight.position = [3.0, 2.0, -2.0]
                 fillLight.look(at: [0, 0.6, 0], from: fillLight.position, relativeTo: nil)
                 anchor.addChild(fillLight)
-                           
+
                 sceneView.scene.addAnchor(anchor)
                 self.modelAnchor = anchor
                 self.loadedModel = model
@@ -283,41 +284,103 @@ final class VehicleDoorController: ObservableObject {
         )
     }            
 
-    /// 多层半透明椭圆在车底形成连续软阴影，不依赖透明纹理。
-    private func addGroundShadow(to anchor: AnchorEntity, model: Entity) {
-            let bounds = model.visualBounds(relativeTo: nil)
-            let size = bounds.extents
-            let shadowRoot = Entity()
-            shadowRoot.name = "ShowroomGroundShadow"
-            shadowRoot.position = [
-                bounds.center.x,
-                bounds.center.y - size.y / 2 + 0.006,
-                bounds.center.z + size.z * 0.04
-            ]
-        
-            let mesh = MeshResource.generateSphere(radius: 1)
-            // 无光照材质只显示半透明黑色，不再反射主光形成白色亮面。
-            var material = UnlitMaterial(color: UIColor(white: 0.01, alpha: 0.018))
-            material.blending = .transparent(opacity: 1.0)
-            let layerCount = 24
-    
-            for index in 0..<layerCount {
-                let progress = Float(index) / Float(layerCount - 1)
-                let scale = 1.0 - progress * 0.70
-                let layer = ModelEntity(mesh: mesh, materials: [material])
-                layer.scale = [
-                    size.x * 0.76 * scale,
-                    0.001,
-                    size.z * 0.62 * scale
-                ]
-                // 微小高度差避免共面闪烁，叠加深色由内向外逐渐减弱。
-                layer.position.y = Float(index) * 0.0002
-                shadowRoot.addChild(layer)
+    /// 直接调整 App 加载的 USDZ 材质，避免 Blender 修改只停留在预览图。
+    private func prepareExteriorMaterials(in model: Entity) {
+        model.applyRecursively { entity in
+            guard let entity = entity as? ModelEntity,
+                  var materials = entity.model?.materials else { return }
+
+            for index in materials.indices {
+                guard var material = materials[index] as? PhysicallyBasedMaterial,
+                      let name = material.name?.lowercased() else { continue }
+
+                switch name {
+                case "w206_paint":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.72, green: 0.75, blue: 0.78, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.18)
+                    material.roughness = .init(floatLiteral: 0.32)
+                    material.clearcoat = .init(floatLiteral: 0.22)
+                    material.clearcoatRoughness = .init(floatLiteral: 0.32)
+                case "w206_glass", "glass_base":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.30, green: 0.34, blue: 0.38, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.0)
+                    material.roughness = .init(floatLiteral: 0.12)
+                    material.blending = .transparent(opacity: .init(floatLiteral: 0.22))
+                case "w206_glass_int":
+                    material.baseColor = .init(tint: .darkGray, texture: nil)
+                    material.roughness = .init(floatLiteral: 0.12)
+                    material.blending = .transparent(opacity: .init(floatLiteral: 0.10))
+                case "w206_chrome", "w206_trim":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.55, green: 0.58, blue: 0.62, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.95)
+                    material.roughness = .init(floatLiteral: 0.20)
+                case "w206_color1":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.055, green: 0.065, blue: 0.075, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.55)
+                    material.roughness = .init(floatLiteral: 0.32)
+                case "w206_color2", "w206_plast_rgb":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.012, green: 0.015, blue: 0.018, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.10)
+                    material.roughness = .init(floatLiteral: 0.48)
+                case "w206_gray_glossy":
+                    material.baseColor = .init(
+                        tint: UIColor(red: 0.12, green: 0.13, blue: 0.14, alpha: 1.0),
+                        texture: nil
+                    )
+                    material.metallic = .init(floatLiteral: 0.72)
+                    material.roughness = .init(floatLiteral: 0.28)
+                default:
+                    continue
+                }
+                materials[index] = material
             }
-    
-            anchor.addChild(shadowRoot)
+            entity.model?.materials = materials
+        }
     }
-    
+
+    /// Blender 按当前车模烘焙的透明软阴影，轮廓与车轮、底盘位置一致。
+    private func addGroundShadow(to anchor: AnchorEntity, model: Entity) {
+        guard let image = UIImage(named: "CarBakedShadow")?.cgImage,
+              let texture = try? TextureResource.generate(
+                  from: image,
+                  options: .init(semantic: .color)
+              ) else { return }
+
+        let bounds = model.visualBounds(relativeTo: nil)
+        let size = bounds.extents
+        // 烘焙相机的覆盖范围为 4.681 × 6.4，按模型实际尺寸等比例换算。
+        let shadow = ModelEntity(
+            mesh: .generatePlane(width: size.x * 2.34057, depth: size.z * 1.34568)
+        )
+        shadow.name = "BakedGroundShadow"
+        shadow.position = [
+            bounds.center.x,
+            bounds.center.y - size.y / 2 + 0.003,
+            bounds.center.z
+        ]
+
+        var material = UnlitMaterial()
+        material.baseColor = .texture(texture)
+        material.blending = .transparent(opacity: 1.0)
+        shadow.model?.materials = [material]
+        anchor.addChild(shadow)
+    }
+
     private func prepareLights(in model: Entity) {
         for light in CarLight.all {
             guard let node = model.findEntity(named: light.nodeName) else { continue }
@@ -602,6 +665,7 @@ struct VehicleSceneView: UIViewRepresentable {
         sceneView.isOpaque = false
         sceneView.isUserInteractionEnabled = false
         sceneView.environment.background = .color(.clear)
+        // 降低环境曝光，避免黑色车漆、玻璃和镀铬区域高光过曝。
         sceneView.environment.lighting.intensityExponent = -0.4
 
         let camera = PerspectiveCamera()

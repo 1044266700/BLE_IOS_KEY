@@ -5,6 +5,12 @@ import Combine
 import Security
 import UIKit
 
+struct DiscoveredDevice: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+    let rssi: Int
+}
+
 class BluetoothManager: NSObject, ObservableObject {
 
     // MARK: - 公开状态
@@ -24,6 +30,12 @@ class BluetoothManager: NSObject, ObservableObject {
     @Published private(set) var calibrationResultText: String?
     @Published private(set) var calibrationSucceeded: Bool = false
     @Published private(set) var isWaitingForProximity: Bool = false
+    @Published private(set) var discoveredDevices: [DiscoveredDevice] = []
+    @Published private(set) var connectingDeviceID: UUID?
+
+    var isConnecting: Bool {
+        connectingDeviceID != nil
+    }
 
     private enum AuthenticationState {
         case idle
@@ -127,15 +139,23 @@ class BluetoothManager: NSObject, ObservableObject {
     private var activeCalibrationSequence: UInt32?
 
     private let pairedPeripheralIdentifierKey = "AstraKey.pairedPeripheralIdentifier"
-    private var pairedPeripheralIdentifier: UUID? {
-        get {
-            guard let value = UserDefaults.standard.string(forKey: pairedPeripheralIdentifierKey) else {
-                return nil
+    private let pairedPeripheralNameKey = "AstraKey.pairedPeripheralName"
+    @Published private(set) var pairedPeripheralIdentifier: UUID? {
+        didSet {
+            if let identifier = pairedPeripheralIdentifier {
+                UserDefaults.standard.set(identifier.uuidString, forKey: pairedPeripheralIdentifierKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: pairedPeripheralIdentifierKey)
             }
-            return UUID(uuidString: value)
         }
-        set {
-            UserDefaults.standard.set(newValue?.uuidString, forKey: pairedPeripheralIdentifierKey)
+    }
+    @Published private(set) var pairedDeviceName: String? {
+        didSet {
+            if let pairedDeviceName {
+                UserDefaults.standard.set(pairedDeviceName, forKey: pairedPeripheralNameKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: pairedPeripheralNameKey)
+            }
         }
     }
     private var connectionFlowStartedAt = CFAbsoluteTimeGetCurrent()
@@ -150,6 +170,13 @@ class BluetoothManager: NSObject, ObservableObject {
     private var optionalUpdatesStarted = false
 
     private var ignoredPeripheralIdentifiers = Set<UUID>()
+    private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
+    private var pendingPairingIdentifier: UUID?
+    private var pendingPairingName: String?
+    private var targetDeviceName: String?
+    private var connectionTargetIdentifier: UUID? {
+        pairedPeripheralIdentifier ?? pendingPairingIdentifier
+    }
 
     // 断开后的自动重连与失败退避。
     private var reconnectWorkItem: DispatchWorkItem?
@@ -164,6 +191,11 @@ class BluetoothManager: NSObject, ObservableObject {
 
     override init() {
         super.init()
+
+        if let value = UserDefaults.standard.string(forKey: pairedPeripheralIdentifierKey) {
+            pairedPeripheralIdentifier = UUID(uuidString: value)
+        }
+        pairedDeviceName = UserDefaults.standard.string(forKey: pairedPeripheralNameKey)
 
         var options: [String: Any] = [:]
         let backgroundModes = Bundle.main.object(
@@ -198,10 +230,18 @@ class BluetoothManager: NSObject, ObservableObject {
             statusText = peripheral.state == .connected ? "设备已连接" : "正在连接设备..."
             return
         }
+        let abandonedRestoredPeripheral = restoredPeripheral
         centralManager.stopScan()
         clearConnectionState()
         resetConnectionTiming()
         restoredPeripheral = nil
+        if let abandonedRestoredPeripheral,
+           abandonedRestoredPeripheral.state != .disconnected {
+            centralManager.cancelPeripheralConnection(abandonedRestoredPeripheral)
+        }
+        targetDeviceName = nil
+        discoveredPeripherals.removeAll()
+        discoveredDevices.removeAll()
 
         // 指定服务 UUID 的扫描支持前后台，避免 UUID 挂起直连阻塞进入范围后的连接。
         appendTimingLog("连接路径：服务 UUID 扫描｜0 ms")
@@ -210,8 +250,16 @@ class BluetoothManager: NSObject, ObservableObject {
         }
 
         isScanning = true
-        statusText = "正在自动搜索 BLE_KEY..."
-        debugLog("按车钥匙服务 UUID 启动扫描，允许后台自动连接")
+        if let pairedPeripheralIdentifier {
+            statusText = "正在搜索 \(pairedDeviceName ?? "已绑定钥匙")..."
+            debugLog("只搜索已绑定钥匙：\(pairedPeripheralIdentifier.uuidString)")
+        } else if let pendingPairingIdentifier {
+            statusText = "正在重新搜索 \(pendingPairingName ?? "所选钥匙")..."
+            debugLog("继续连接本次选择的钥匙：\(pendingPairingIdentifier.uuidString)")
+        } else {
+            statusText = "正在扫描车辆钥匙..."
+            debugLog("未绑定车辆，只展示扫描结果，不自动连接")
+        }
 
         // iOS 后台扫描必须指定服务 UUID，不能使用 withServices: nil。
         centralManager.scanForPeripherals(
@@ -235,22 +283,59 @@ class BluetoothManager: NSObject, ObservableObject {
         return true
     }
 
+    func selectAndPair(_ device: DiscoveredDevice) {
+        guard pairedPeripheralIdentifier == nil,
+              let peripheral = discoveredPeripherals[device.id] else { return }
+        guard centralManager.state == .poweredOn else {
+            statusText = "请打开蓝牙"
+            return
+        }
+
+        autoConnectEnabled = true
+        quickReconnectAttempted = false
+        consecutiveConnectionFailures = 0
+        ignoredPeripheralIdentifiers.removeAll()
+        pendingPairingIdentifier = device.id
+        pendingPairingName = device.name
+        debugLog("用户选择绑定 \(device.name)：\(device.id.uuidString)")
+        connect(to: peripheral)
+    }
+
+    func unbindAndScan() {
+        pairedPeripheralIdentifier = nil
+        pairedDeviceName = nil
+        pendingPairingIdentifier = nil
+        pendingPairingName = nil
+        rescan()
+    }
+
     func disconnect() {
         // 手动断开后暂停自动重连；再次点击扫描按钮可重新开启。
         autoConnectEnabled = false
-        failConnection("已断开，自动连接已暂停")
+        failConnection(pairedPeripheralIdentifier == nil ? "已停止扫描" : "已断开，自动连接已暂停")
     }
 
     func rescan() {
         autoConnectEnabled = true
         quickReconnectAttempted = false
         let pendingPeripheral = connectedPeripheral
+        let restoredPeripheral = self.restoredPeripheral
         centralManager.stopScan()
         clearConnectionState()
+        self.restoredPeripheral = nil
         consecutiveConnectionFailures = 0
         ignoredPeripheralIdentifiers.removeAll()
+        if pairedPeripheralIdentifier == nil {
+            pendingPairingIdentifier = nil
+            pendingPairingName = nil
+        }
         if let pendingPeripheral = pendingPeripheral {
             centralManager.cancelPeripheralConnection(pendingPeripheral)
+        }
+        if let restoredPeripheral,
+           restoredPeripheral.identifier != pendingPeripheral?.identifier,
+           restoredPeripheral.state != .disconnected {
+            centralManager.cancelPeripheralConnection(restoredPeripheral)
         }
         startScan(allowDirectReconnect: false)
     }
@@ -300,13 +385,30 @@ class BluetoothManager: NSObject, ObservableObject {
     }
 
     private func connect(to peripheral: CBPeripheral) {
-        centralManager.stopScan()
-        clearConnectionState()
+        guard connectionTargetIdentifier == peripheral.identifier else {
+            debugLog("已拒绝连接未选择或未绑定的钥匙：\(peripheral.identifier.uuidString)")
+            return
+        }
+        if connectedPeripheral === peripheral,
+           peripheral.state == .connecting || peripheral.state == .connected {
+            return
+        }
 
+        centralManager.stopScan()
+        let previousPeripheral = connectedPeripheral
+        clearConnectionState()
+        if let previousPeripheral,
+           previousPeripheral !== peripheral,
+           previousPeripheral.state != .disconnected {
+            centralManager.cancelPeripheralConnection(previousPeripheral)
+        }
+
+        let displayName = pendingPairingName ?? pairedDeviceName ?? targetDeviceName ?? peripheral.name ?? deviceName
         connectedPeripheral = peripheral
+        connectingDeviceID = peripheral.identifier
         peripheral.delegate = self
-        statusText = "正在连接 \(deviceName)..."
-        debugLog("开始连接 \(peripheral.identifier.uuidString)")
+        statusText = "正在连接 \(displayName)..."
+        debugLog("开始连接 \(displayName)：\(peripheral.identifier.uuidString)")
         centralManager.connect(peripheral, options: nil)
         scheduleConnectionTimeout(for: peripheral)
     }
@@ -339,7 +441,7 @@ class BluetoothManager: NSObject, ObservableObject {
         centralManager.stopScan()
         clearConnectionState()
         centralManager.cancelPeripheralConnection(peripheral)
-        statusText = "正在重新搜索 BLE_KEY..."
+        statusText = "正在重新搜索 \(pairedDeviceName ?? pendingPairingName ?? "车辆钥匙")..."
 
         // 等待取消旧连接的回调结束，再用最新广播重试；本轮只快速重试一次。
         let session = connectionID
@@ -366,6 +468,7 @@ class BluetoothManager: NSObject, ObservableObject {
         connectionTimeout = nil
         isConnected = true
         isScanning = false
+        connectingDeviceID = nil
         setupStage = .discoveringServices
         statusText = "已连接，正在发现车钥匙服务..."
         debugLog("BLE 已连接，优先发现车钥匙服务")
@@ -376,14 +479,22 @@ class BluetoothManager: NSObject, ObservableObject {
     /// - Parameter linkLost: 链路层断开/连接失败；已认证会话的链路断开会立即重新扫描。
     private func failConnection(_ message: String, linkLost: Bool = false) {
         let peripheral = connectedPeripheral
+        let restoredPeripheral = self.restoredPeripheral
         let wasAuthenticated = authState == .authenticated
         // 主动取消仍会收到 didDisconnect，需等回调结束后再重连，否则会被误判为新连接断开。
-        let needsCancel = peripheral.map { $0.state != .disconnected } ?? false
+        let needsCancel = (peripheral.map { $0.state != .disconnected } ?? false) ||
+            (restoredPeripheral.map { $0.state != .disconnected } ?? false)
         debugLog(message)
         centralManager.stopScan()
         clearConnectionState()
-        if needsCancel, let peripheral = peripheral {
+        self.restoredPeripheral = nil
+        if let peripheral, peripheral.state != .disconnected {
             centralManager.cancelPeripheralConnection(peripheral)
+        }
+        if let restoredPeripheral,
+           restoredPeripheral.identifier != peripheral?.identifier,
+           restoredPeripheral.state != .disconnected {
+            centralManager.cancelPeripheralConnection(restoredPeripheral)
         }
         statusText = message
 
@@ -457,6 +568,7 @@ class BluetoothManager: NSObject, ObservableObject {
 
         isConnected = false
         isScanning = false
+        connectingDeviceID = nil
         isAuthenticated = false
         filteredRSSI = nil
         batteryLevel = nil
@@ -672,6 +784,10 @@ class BluetoothManager: NSObject, ObservableObject {
     private func completeAuthentication() {
         guard authState == .waitingForAuthenticationStatus,
               let peripheral = connectedPeripheral else { return }
+        guard connectionTargetIdentifier == peripheral.identifier else {
+            failConnection("已拒绝认证非目标钥匙")
+            return
+        }
         phaseTimeout?.cancel()
         responseReadFallback?.cancel()
         phaseTimeout = nil
@@ -684,12 +800,18 @@ class BluetoothManager: NSObject, ObservableObject {
         authState = .authenticated
         isAuthenticated = true
         consecutiveConnectionFailures = 0
-        if pairedPeripheralIdentifier != peripheral.identifier {
+        let isNewPairing = pairedPeripheralIdentifier == nil
+        if isNewPairing {
+            pairedPeripheralIdentifier = peripheral.identifier
+            pairedDeviceName = pendingPairingName ?? targetDeviceName ?? peripheral.name ?? deviceName
             ignoredPeripheralIdentifiers.removeAll()
+        } else if pairedDeviceName == nil {
+            pairedDeviceName = targetDeviceName ?? peripheral.name ?? deviceName
         }
-        pairedPeripheralIdentifier = peripheral.identifier
-        statusText = "双向认证完成"
-        debugLog("双向认证完成，已保存固定模块 UUID")
+        pendingPairingIdentifier = nil
+        pendingPairingName = nil
+        statusText = isNewPairing ? "车辆绑定成功，双向认证完成" : "双向认证完成"
+        debugLog(isNewPairing ? "首次绑定并认证成功，已保存车辆 UUID 和名称" : "已绑定车辆双向认证完成")
         logConnectionTiming("双向认证完成，可以发送指令")
         scheduleOptionalUpdates(after: 2)
     }
@@ -1114,15 +1236,14 @@ extension BluetoothManager: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState state: [String: Any]) {
         resetConnectionTiming()
         let peripherals = state[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
-        let candidates: [CBPeripheral]
-        if let identifier = pairedPeripheralIdentifier {
-            candidates = peripherals.filter { $0.identifier == identifier }
-        } else {
-            candidates = peripherals
+        guard let identifier = pairedPeripheralIdentifier else {
+            debugLog("未绑定车辆，忽略外设状态恢复")
+            return
         }
+        let candidates = peripherals.filter { $0.identifier == identifier }
         guard let peripheral = candidates.first(where: { $0.state == .connected }) ??
                 candidates.first(where: { $0.state == .connecting }) ?? candidates.first else {
-            debugLog("忽略未配对模块的状态恢复记录")
+            debugLog("忽略非绑定模块的状态恢复记录")
             return
         }
 
@@ -1133,6 +1254,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
     }
 
     private func resumeRestoredPeripheral(_ peripheral: CBPeripheral) {
+        guard pairedPeripheralIdentifier == peripheral.identifier else { return }
         centralManager.stopScan()
         switch peripheral.state {
         case .connected:
@@ -1143,6 +1265,7 @@ extension BluetoothManager: CBCentralManagerDelegate {
         case .connecting:
             // 取消系统恢复的挂起直连，统一走可发现新广播的服务扫描。
             debugLog("取消状态恢复中的挂起直连，切换服务扫描")
+            restoredPeripheral = peripheral
             rescan()
         default:
             startScan()
@@ -1193,10 +1316,28 @@ extension BluetoothManager: CBCentralManagerDelegate {
         guard connectedPeripheral == nil else { return }
 
         let advertisedName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
+        let resolvedName = advertisedName ?? peripheral.name
         let advertisedServices = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        guard advertisedName == deviceName || peripheral.name == deviceName ||
-                advertisedServices.contains(serviceUUID) else { return }
-        logConnectionTiming("扫描发现固定模块，RSSI \(RSSI.intValue) dBm")
+        let hasKeyName = resolvedName == deviceName || resolvedName?.hasPrefix("\(deviceName)_") == true
+        guard hasKeyName || advertisedServices.contains(serviceUUID) else { return }
+
+        let displayName = resolvedName ?? deviceName
+        if pairedPeripheralIdentifier == nil && hasKeyName {
+            discoveredPeripherals[peripheral.identifier] = peripheral
+            let device = DiscoveredDevice(id: peripheral.identifier, name: displayName, rssi: RSSI.intValue)
+            if let index = discoveredDevices.firstIndex(where: { $0.id == peripheral.identifier }) {
+                discoveredDevices[index] = device
+            } else {
+                discoveredDevices.append(device)
+            }
+            discoveredDevices.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+
+        guard let targetIdentifier = connectionTargetIdentifier,
+              peripheral.identifier == targetIdentifier else { return }
+
+        targetDeviceName = resolvedName
+        logConnectionTiming("扫描发现目标钥匙 \(displayName)，RSSI \(RSSI.intValue) dBm")
         connect(to: peripheral)
     }
 

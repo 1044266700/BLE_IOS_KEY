@@ -9,7 +9,7 @@ struct ContentView: View {
     private let accentBlue = Color(red: 0.16, green: 0.39, blue: 0.67)
     // 比 .secondary 更深的辅助文字色，白底上读得更清楚
     private let secondaryText = Color(red: 0.32, green: 0.35, blue: 0.42)
-    
+
     var body: some View {
         ZStack {
             pageBackground.ignoresSafeArea()
@@ -20,6 +20,7 @@ struct ContentView: View {
                     vehicleCard
                     controlSection
                     connectionCard
+                    bindingSection
                     utilitySection
                     footer
                 }
@@ -257,6 +258,132 @@ struct ContentView: View {
         .shadow(color: .black.opacity(0.035), radius: 12, y: 5)
     }
 
+    private var bindingSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle(
+                "车辆钥匙",
+                subtitle: bluetooth.pairedPeripheralIdentifier == nil ? "首次使用，请手动选择要绑定的钥匙" : "只自动连接这台已绑定钥匙"
+            )
+
+            if bluetooth.pairedPeripheralIdentifier != nil {
+                HStack(spacing: 12) {
+                    Image(systemName: "car.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(accentBlue)
+                        .frame(width: 42, height: 42)
+                        .background(accentBlue.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(bluetooth.pairedDeviceName ?? "已绑定钥匙")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(primaryText)
+                        Text("已绑定 · 不会连接其他编号")
+                            .font(.caption)
+                            .foregroundColor(secondaryText)
+                    }
+
+                    Spacer()
+
+                    Button("更换车辆") {
+                        bluetooth.unbindAndScan()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(accentBlue)
+                }
+                .padding(13)
+                .background(pageBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                if bluetooth.discoveredDevices.isEmpty {
+                    HStack(spacing: 12) {
+                        if bluetooth.isScanning || bluetooth.isConnecting {
+                            ProgressView()
+                                .scaleEffect(0.85)
+                        } else {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(secondaryText)
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(bluetooth.isConnecting ? "正在连接所选钥匙" : "等待发现车辆钥匙")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundColor(primaryText)
+                            Text(bluetooth.statusText)
+                                .font(.caption)
+                                .foregroundColor(secondaryText)
+                                .lineLimit(2)
+                        }
+                        Spacer()
+                    }
+                    .padding(13)
+                    .background(pageBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else {
+                    ForEach(bluetooth.discoveredDevices) { device in
+                        discoveredDeviceRow(device)
+                    }
+                }
+
+                Button {
+                    bluetooth.rescan()
+                } label: {
+                    Label("刷新设备列表", systemImage: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(accentBlue)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+            }
+        }
+        .padding(17)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.035), radius: 12, y: 5)
+    }
+
+    private func discoveredDeviceRow(_ device: DiscoveredDevice) -> some View {
+        Button {
+            bluetooth.selectAndPair(device)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(accentBlue)
+                    .frame(width: 38, height: 38)
+                    .background(accentBlue.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(device.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(primaryText)
+                    Text("信号 \(device.rssi) dBm")
+                        .font(.caption)
+                        .foregroundColor(secondaryText)
+                }
+
+                Spacer()
+
+                if bluetooth.connectingDeviceID == device.id {
+                    ProgressView()
+                        .scaleEffect(0.8)
+                } else {
+                    Text("绑定")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(accentBlue)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(secondaryText)
+                }
+            }
+            .padding(12)
+            .background(pageBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     private func calibrationNotice(_ text: String, systemImage: String, tint: Color) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: systemImage)
@@ -271,7 +398,11 @@ struct ContentView: View {
 
     private var utilitySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle("连接与标定", subtitle: bluetooth.autoConnectEnabled ? "后台自动连接已开启" : "后台自动连接已暂停")
+            sectionTitle(
+                "连接与标定",
+                subtitle: bluetooth.pairedPeripheralIdentifier == nil ? "绑定车辆后开启后台自动连接" :
+                    (bluetooth.autoConnectEnabled ? "后台自动连接已开启" : "后台自动连接已暂停")
+            )
 
             HStack(spacing: 12) {
                 Button(action: {
@@ -283,7 +414,9 @@ struct ContentView: View {
                 }) {
                     HStack(spacing: 6) {
                         Image(systemName: bluetooth.autoConnectEnabled ? "pause" : "play")
-                        Text(bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接")
+                        Text(bluetooth.pairedPeripheralIdentifier == nil ?
+                                (bluetooth.autoConnectEnabled ? "停止扫描" : "扫描车辆") :
+                                (bluetooth.autoConnectEnabled ? "暂停自动连接" : "开启自动连接"))
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -397,6 +530,7 @@ private struct VehicleHeroView: View {
                     startPoint: .top,
                     endPoint: .bottom
                 )
+
                 RadialGradient(
                     colors: [.white.opacity(0.50), .white.opacity(0)],
                     center: .center,
@@ -405,7 +539,7 @@ private struct VehicleHeroView: View {
                 )
 
                 ShowroomStarField()
-                
+
                 if isConnected {
                     ForEach(0..<3, id: \.self) { index in
                         Ellipse()
@@ -427,7 +561,7 @@ private struct VehicleHeroView: View {
                 }
 
                 VehicleSceneView(controller: doors)
-                
+
                 if let errorMessage = doors.errorMessage {
                     Text(errorMessage)
                         .font(.caption)
