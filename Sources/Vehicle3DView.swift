@@ -286,7 +286,7 @@ final class VehicleDoorController: ObservableObject {
 
     /// 直接调整 App 加载的 USDZ 材质，避免 Blender 修改只停留在预览图。
     private func prepareExteriorMaterials(in model: Entity) {
-        model.applyRecursively { entity in
+        model.visit { entity in
             guard let entity = entity as? ModelEntity,
                   var materials = entity.model?.materials else { return }
 
@@ -375,7 +375,7 @@ final class VehicleDoorController: ObservableObject {
         ]
 
         var material = UnlitMaterial()
-        material.baseColor = .texture(texture)
+        material.color = .init(tint: .white, texture: .init(texture))
         material.blending = .transparent(opacity: 1.0)
         shadow.model?.materials = [material]
         anchor.addChild(shadow)
