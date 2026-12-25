@@ -286,9 +286,9 @@ final class VehicleDoorController: ObservableObject {
 
     /// 直接调整 App 加载的 USDZ 材质，避免 Blender 修改只停留在预览图。
     private func prepareExteriorMaterials(in model: Entity) {
-        model.visit { entity in
-            guard let entity = entity as? ModelEntity,
-                  var materials = entity.model?.materials else { return }
+        func update(_ entity: Entity) {
+            if let modelEntity = entity as? ModelEntity,
+                  var materials = modelEntity.model?.materials {
 
             for index in materials.indices {
                 guard var material = materials[index] as? PhysicallyBasedMaterial,
@@ -349,8 +349,14 @@ final class VehicleDoorController: ObservableObject {
                 }
                 materials[index] = material
             }
-            entity.model?.materials = materials
+            modelEntity.model?.materials = materials
         }
+            for child in entity.children {
+                update(child)
+            }
+        }
+        
+        update(model)
     }
 
     /// Blender 按当前车模烘焙的透明软阴影，轮廓与车轮、底盘位置一致。
