@@ -297,13 +297,13 @@ final class VehicleDoorController: ObservableObject {
                     "w206_chrome", "w206_trim", "w206_color1", "w206_color2",
                     "w206_plast_rgb", "w206_gray_glossy"
                 ]
-                let materialName = identifiers.first(where: {
+                let matchedMaterialName = identifiers.first(where: {
                     nodeName.hasSuffix("_\($0)_0")
                 })
 
             for index in materials.indices {
                 guard var material = materials[index] as? PhysicallyBasedMaterial,
-                      let name = materialname else { continue }
+                      let name = matchedMaterialName else { continue }
 
                 switch name {
                 case "w206_paint":
