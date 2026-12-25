@@ -289,10 +289,21 @@ final class VehicleDoorController: ObservableObject {
         func update(_ entity: Entity) {
             if let modelEntity = entity as? ModelEntity,
                   var materials = modelEntity.model?.materials {
+                // USDZ 中每种材质都有独立节点，节点名包含材质标识。
+                // 不读取 iOS 18+ 的 Material.name，确保 iOS 16.6.1 同样生效。
+                let nodeName = modelEntity.parent?.name.lowercased() ?? modelEntity.name.lowercased()
+                let identifiers = [
+                    "w206_glass_int", "w206_glass", "w206_paint",
+                    "w206_chrome", "w206_trim", "w206_color1", "w206_color2",
+                    "w206_plast_rgb", "w206_gray_glossy"
+                ]
+                let materialName = identifiers.first(where: {
+                    nodeName.hasSuffix("_\($0)_0")
+                })
 
             for index in materials.indices {
                 guard var material = materials[index] as? PhysicallyBasedMaterial,
-                      let name = material.name?.lowercased() else { continue }
+                      let name = materialname else { continue }
 
                 switch name {
                 case "w206_paint":
@@ -304,7 +315,7 @@ final class VehicleDoorController: ObservableObject {
                     material.roughness = .init(floatLiteral: 0.32)
                     material.clearcoat = .init(floatLiteral: 0.22)
                     material.clearcoatRoughness = .init(floatLiteral: 0.32)
-                case "w206_glass", "glass_base":
+                case "w206_glass" :
                     material.baseColor = .init(
                         tint: UIColor(red: 0.30, green: 0.34, blue: 0.38, alpha: 1.0),
                         texture: nil
